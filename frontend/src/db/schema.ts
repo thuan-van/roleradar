@@ -224,6 +224,8 @@ export const jobs = pgTable(
     postedAt: timestamp("posted_at", { withTimezone: true, mode: "date" }),
     /** When a sync found the posting gone from its board. Null while it's open. */
     closedAt: timestamp("closed_at", { withTimezone: true, mode: "date" }),
+    /** Goes up when a sync changes the title or description, so old scores can be spotted. */
+    contentVersion: integer("content_version").notNull().default(1),
     createdAt: createdAt(),
   },
   (t) => [
@@ -232,9 +234,17 @@ export const jobs = pgTable(
     index("jobs_posted_at_idx").on(t.postedAt.desc()),
     index("jobs_company_idx").on(t.company),
     index("jobs_board_posted_idx").on(t.boardId, t.postedAt.desc()),
+    // Finds expired postings to delete.
+    index("jobs_closed_at_idx")
+      .on(t.closedAt)
+      .where(sql`${t.closedAt} IS NOT NULL`),
   ],
 );
 
+/**
+ * How well a posting fits one of a user's resumes, filled in automatically. Derived data: it can
+ * be deleted and worked out again. See DECISIONS.md, ADR-011.
+ */
 export const jobMatches = pgTable(
   "job_matches",
   {
@@ -248,7 +258,13 @@ export const jobMatches = pgTable(
     resumeId: uuid("resume_id")
       .notNull()
       .references(() => resumes.id, { onDelete: "cascade" }),
-    score: smallint("score").notNull(),
+    /** Null when the posting can't be scored, for example because it names no skills. */
+    score: smallint("score"),
+    /** The posting names so few skills that the score says little. */
+    fewSkills: boolean("few_skills").notNull().default(false),
+    /** jobs.content_version and SCORING_VERSION when scored. If either has moved on, it's stale. */
+    jobVersion: integer("job_version").notNull().default(0),
+    scoringVersion: text("scoring_version").notNull().default(""),
     missingSkills: jsonb("missing_skills")
       .$type<string[]>()
       .notNull()
@@ -399,6 +415,13 @@ export const llmRequests = pgTable(
   },
   (t) => [index("llm_requests_user_created_idx").on(t.userId, t.createdAt.desc())],
 );
+
+/** Stops scheduled runs from overlapping. A lock that has expired can be taken. */
+export const cronLocks = pgTable("cron_locks", {
+  name: text("name").primaryKey(),
+  holder: uuid("holder").notNull(),
+  lockedUntil: timestamp("locked_until", { withTimezone: true, mode: "date" }).notNull(),
+});
 
 // ---------------------------------------------------------------------------
 // Relations (for the relational query API: db.query.users.findMany({ with: ... }))
