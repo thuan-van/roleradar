@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { auth } from "@/auth";
 import { getSystemHealth, type ServiceHealth } from "@/lib/health";
 
 export const dynamic = "force-dynamic";
@@ -67,7 +68,10 @@ function ServiceRow({
 }
 
 export default async function Home() {
-  const health = await getSystemHealth();
+  // Only the cookie is checked here, not the database, so this page still renders (and reports
+  // the outage) when the database is down.
+  const [health, session] = await Promise.all([getSystemHealth(), auth()]);
+  const signedIn = Boolean(session?.user?.id);
   const { frontend, database, backend } = health.services;
   const allOk = health.status === "ok";
 
@@ -79,6 +83,26 @@ export default async function Home() {
       <p className="mt-2 text-neutral-600">
         Job application tracker and resume matcher for new-grad engineers.
       </p>
+
+      <nav className="mt-6 flex gap-3 text-sm font-medium">
+        {signedIn ? (
+          <Link href="/dashboard" className="rounded-lg bg-neutral-900 px-4 py-2 text-white">
+            Go to dashboard
+          </Link>
+        ) : (
+          <>
+            <Link href="/signup" className="rounded-lg bg-neutral-900 px-4 py-2 text-white">
+              Sign up
+            </Link>
+            <Link
+              href="/login"
+              className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-neutral-900"
+            >
+              Log in
+            </Link>
+          </>
+        )}
+      </nav>
 
       <section className="mt-10 rounded-xl border border-neutral-200 bg-white px-6 shadow-sm">
         <div className="flex items-center justify-between border-b border-neutral-100 py-4">

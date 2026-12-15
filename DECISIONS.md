@@ -141,3 +141,38 @@ The file holds settings for a single package. It doesn't make the frontend a mul
 ### Revisit when
 - **Moving away from pnpm 12:** if we switch package managers or downgrade pnpm, this setting has to move to that tool's equivalent.
 - **A dependency's install script stops being needed:** deny it explicitly with `false`.
+
+---
+
+## ADR-005: Auth.js with JWT sessions; signed per-user tokens to FastAPI
+
+**Date:** 2026-12-15 · **Status:** Accepted · **Replaces:** the shared `X-Internal-Token` in ADR-001
+
+### Context
+Users need to sign up and log in, with GitHub login optional so local development and CI need no OAuth keys. FastAPI also has to know which user a request is for.
+
+ADR-001 planned a static shared header for FastAPI. That proves the caller is Next.js, but not which user it's acting for: the user id would be ordinary request data, and anyone who obtained the header could claim to be any user indefinitely.
+
+### Decisions
+1. **Auth.js v5 with the Drizzle adapter**, pinned to an exact version because v5 is still a beta. It is the version built for the App Router.
+2. **Sessions are encrypted JWT cookies lasting 7 days.** The Credentials provider doesn't support database sessions, so `sessions` stays empty, as ADR-003 expected.
+3. **Protection happens next to the data.** Every protected page and action calls `requireUser()`, which also checks that the user still exists. There is no auth middleware: it would be a second, easily bypassed place to keep correct.
+4. **Passwords are hashed with bcrypt, cost 12.** Passwords over 72 bytes are refused, because bcrypt ignores the rest.
+5. **Accounts are never linked by email.** Emails are unverified, so linking GitHub and password accounts automatically would allow account takeover.
+6. **Next.js signs a token for each FastAPI request** (HS256, 60 seconds) with the user id as its subject.
+   - `backendFetch()` takes the id from the session and has no parameter for it.
+   - `INTERNAL_JWT_SECRET` is separate from `AUTH_SECRET`, so FastAPI can't read or forge browser sessions.
+   - FastAPI refuses requests when the secret isn't configured.
+
+### Tradeoffs we accept
+- A stolen session cookie can't be revoked on its own. It works until it expires, the user is deleted, or `AUTH_SECRET` changes (which logs everyone out).
+- `requireUser()` costs one small database query per request.
+- Sign-up reveals whether an email is registered. Avoiding that needs email delivery. Login doesn't reveal it.
+- With a shared signing key, FastAPI could also create tokens. Both services are ours, so this is acceptable.
+- There is no email verification or password reset yet.
+
+### Revisit when
+- **Before a public deployment:** add rate limiting to login and sign-up. Nothing currently slows down password guessing.
+- **An email provider is added:** add verification and password reset, then reconsider account linking.
+- **Scheduled ingestion is built (Step 8):** it runs without a user, so it needs its own service identity.
+- **Another service needs to verify tokens:** switch to asymmetric signing, so only Next.js can create them.

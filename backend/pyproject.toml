@@ -10,6 +10,7 @@ dependencies = [
     "pydantic-settings>=2.3",
     "sqlalchemy>=2.0",
     "psycopg[binary]>=3.2",
+    "pyjwt>=2.10",
 ]
 
 [project.optional-dependencies]

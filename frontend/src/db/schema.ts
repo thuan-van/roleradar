@@ -10,6 +10,7 @@
  *
  * After changing this file: `pnpm db:generate` (commit the SQL in drizzle/) and `pnpm db:push`.
  */
+import type { AdapterAccountType } from "next-auth/adapters";
 import { relations, sql } from "drizzle-orm";
 import {
   boolean,
@@ -43,16 +44,23 @@ export const matchStatus = pgEnum("match_status", ["new", "saved", "applied", "d
 // Auth.js adapter tables
 // ---------------------------------------------------------------------------
 
-export const users = pgTable("users", {
-  id: text("id")
-    .primaryKey()
-    .$defaultFn(() => crypto.randomUUID()),
-  name: text("name"),
-  email: text("email").unique(),
-  emailVerified: timestamp("email_verified", { withTimezone: true, mode: "date" }),
-  image: text("image"),
-  createdAt: createdAt(),
-});
+export const users = pgTable(
+  "users",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    name: text("name"),
+    email: text("email").unique(),
+    emailVerified: timestamp("email_verified", { withTimezone: true, mode: "date" }),
+    image: text("image"),
+    /** bcrypt hash; null for OAuth-only users. Never select this outside of login. */
+    passwordHash: text("password_hash"),
+    createdAt: createdAt(),
+  },
+  // Keeps the unique constraint on email effectively case-insensitive.
+  (t) => [check("users_email_lowercase", sql`${t.email} = lower(${t.email})`)],
+);
 
 export const accounts = pgTable(
   "accounts",
@@ -60,8 +68,7 @@ export const accounts = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    // Narrowed to AdapterAccountType ("oauth" | "oidc" | "email" | "webauthn") once Auth.js is installed.
-    type: text("type").notNull(),
+    type: text("type").$type<AdapterAccountType>().notNull(),
     provider: text("provider").notNull(),
     providerAccountId: text("provider_account_id").notNull(),
     refresh_token: text("refresh_token"),

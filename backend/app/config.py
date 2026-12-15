@@ -1,20 +1,24 @@
 from functools import lru_cache
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _PSYCOPG_SCHEME = "postgresql+psycopg://"
 _PLAIN_SCHEMES = ("postgresql://", "postgres://")
+MIN_JWT_SECRET_LENGTH = 32
 
 
 class Settings(BaseSettings):
     """Runtime configuration, read from environment variables / backend/.env."""
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # hide_input_in_errors: a bad DATABASE_URL or secret must not be echoed into startup logs.
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     app_name: str = "RoleRadar Backend"
     environment: str = "development"
     database_url: str | None = None
+    # Shared with Next.js, which signs a short-lived token per request (see app/security.py).
+    internal_jwt_secret: SecretStr | None = None
 
     @field_validator("database_url", mode="before")
     @classmethod
@@ -28,6 +32,16 @@ class Settings(BaseSettings):
         for scheme in _PLAIN_SCHEMES:
             if value.startswith(scheme):
                 return _PSYCOPG_SCHEME + value[len(scheme) :]
+        return value
+
+    @field_validator("internal_jwt_secret")
+    @classmethod
+    def check_internal_jwt_secret(cls, value: SecretStr | None) -> SecretStr | None:
+        """Treat blank as unset; refuse to start with a secret weak enough to brute-force."""
+        if value is None or not value.get_secret_value():
+            return None
+        if len(value.get_secret_value()) < MIN_JWT_SECRET_LENGTH:
+            raise ValueError(f"must be at least {MIN_JWT_SECRET_LENGTH} characters")
         return value
 
 

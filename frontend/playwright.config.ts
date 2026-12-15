@@ -1,0 +1,47 @@
+import { existsSync } from "node:fs";
+
+import { defineConfig, devices } from "@playwright/test";
+
+import { E2E_DATABASE_URL } from "./e2e/env";
+
+// Separate ports and throwaway secrets, so this never touches running dev servers or real config.
+const WEB_URL = "http://localhost:3200";
+const API_URL = "http://localhost:8200";
+const INTERNAL_JWT_SECRET = "e2e-only-internal-secret-not-used-anywhere-else";
+
+const venvPython = "../backend/.venv/bin/python";
+const python = existsSync(venvPython) ? ".venv/bin/python" : "python";
+
+export default defineConfig({
+  testDir: "./e2e",
+  globalSetup: "./e2e/global-setup.ts",
+  workers: 1,
+  forbidOnly: Boolean(process.env.CI),
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [["github"], ["list"]] : "list",
+  use: { baseURL: WEB_URL, trace: "retain-on-failure" },
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  webServer: [
+    {
+      command: `${python} -m uvicorn app.main:app --port 8200`,
+      cwd: "../backend",
+      url: `${API_URL}/health`,
+      env: { DATABASE_URL: E2E_DATABASE_URL, INTERNAL_JWT_SECRET },
+    },
+    {
+      // Runs the production build: `pnpm build` first.
+      command: "node_modules/.bin/next start -p 3200",
+      url: `${WEB_URL}/login`,
+      env: {
+        DATABASE_URL: E2E_DATABASE_URL,
+        BACKEND_URL: API_URL,
+        AUTH_SECRET: "e2e-only-auth-secret-not-used-anywhere-else",
+        AUTH_TRUST_HOST: "true",
+        INTERNAL_JWT_SECRET,
+        // Blank, so keys in a developer's .env.local don't turn GitHub login on.
+        AUTH_GITHUB_ID: "",
+        AUTH_GITHUB_SECRET: "",
+      },
+    },
+  ],
+});

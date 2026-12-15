@@ -65,7 +65,7 @@ jobs:
         run: pytest -rs
 
   frontend:
-    name: Frontend (lint + tsc + build)
+    name: Frontend (lint + tsc + test + build)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -92,6 +92,9 @@ jobs:
       - name: Type check
         run: pnpm typecheck
 
+      - name: Unit tests
+        run: pnpm test
+
       - name: Schema drift check
         # Fails if src/db/schema.ts changed without committing the generated migration.
         run: |
@@ -104,3 +107,71 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+  e2e:
+    name: End-to-end (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: roleradar_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d roleradar_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Throwaway app secrets live in playwright.config.ts. No GitHub OAuth keys are needed.
+      E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/roleradar_test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install backend
+        working-directory: backend
+        run: pip install -e .
+
+      - name: Install frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Build
+        run: pnpm build
+
+      - name: Playwright
+        # Starts both servers and applies the migrations itself (see playwright.config.ts).
+        run: pnpm test:e2e
+
+      - name: Upload traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: frontend/test-results/
+          retention-days: 7

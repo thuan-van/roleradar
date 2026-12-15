@@ -6,7 +6,7 @@ A job application tracker and resume matcher for new-grad software engineers.
 - **Match** your resume against a job description and get a 0–100 score, the skills you match, the keywords you're missing, and two resume bullet suggestions.
 - **Discover** new SWE and intern roles automatically from the public Greenhouse and Lever job boards of companies you watch.
 
-> **Status:** early development. Steps 1–2 are done: the repo scaffold, CI, the PostgreSQL schema (Drizzle), and health checks that verify live database connectivity from both services. Auth, the tracker UI, matching and ingestion are not built yet.
+> **Status:** early development. Steps 1–3 are done: the repo scaffold, CI, the PostgreSQL schema (Drizzle), live health checks, and authentication (email/password, optional GitHub). The tracker UI, matching and ingestion are not built yet.
 
 ## Architecture
 
@@ -14,14 +14,14 @@ A job application tracker and resume matcher for new-grad software engineers.
 flowchart LR
     B[Browser] -->|HTTPS| N[Next.js app<br/>UI, auth, application CRUD]
     N -->|Drizzle ORM| P[(PostgreSQL)]
-    N -->|server-to-server<br/>X-Internal-Token| F[FastAPI service<br/>matching + ingestion]
+    N -->|server-to-server<br/>signed 60s user token| F[FastAPI service<br/>matching + ingestion]
     F -->|SQLAlchemy Core| P
     F -->|public JSON APIs| G[Greenhouse / Lever<br/>job boards]
 ```
 
 - The browser only ever talks to **Next.js**.
 - Next.js reads and writes **PostgreSQL** directly for normal tracker operations, always scoped to the signed-in user.
-- Next.js calls **FastAPI** from the server for the two heavier jobs: resume matching and job-board ingestion. FastAPI isn't exposed publicly, and every request to it must carry a shared internal token.
+- Next.js calls **FastAPI** from the server for the two heavier jobs: resume matching and job-board ingestion. FastAPI isn't exposed publicly. Each `/api/v1` request must carry a token, signed by Next.js and valid for 60 seconds, that names the signed-in user.
 - The database schema and migrations are owned by Next.js (Drizzle). FastAPI uses the tables but never changes them.
 
 The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
@@ -37,6 +37,9 @@ roleradar/
 │   │   ├── db/schema.ts              # Drizzle schema: single source of truth for all tables
 │   │   ├── db/index.ts               # server-only Drizzle client (postgres.js)
 │   │   └── lib/health.ts             # shared, server-only health check
+│   ├── src/auth.ts                   # Auth.js config
+│   ├── src/server/                   # server actions, requireUser(), backendFetch()
+│   ├── e2e/                          # Playwright tests
 │   ├── drizzle/                      # generated SQL migrations (committed)
 │   └── drizzle.config.ts
 ├── backend/                  # Python 3.11+ FastAPI service
@@ -44,7 +47,8 @@ roleradar/
 │   │   ├── main.py           # app factory
 │   │   ├── config.py         # settings from environment
 │   │   ├── db.py             # SQLAlchemy engine + database health check (no migrations)
-│   │   └── api/health.py     # GET /health
+│   │   ├── security.py       # verifies the identity token from Next.js
+│   │   └── api/              # GET /health, GET /api/v1/me
 │   └── tests/                # unit tests + integration/ (need PostgreSQL)
 ├── .github/workflows/ci.yml  # lint + tests for both services
 ├── docker-compose.yml        # local PostgreSQL 16
@@ -82,7 +86,7 @@ The schema lives in [`frontend/src/db/schema.ts`](frontend/src/db/schema.ts) and
 
 ```bash
 cd frontend
-cp .env.example .env.local    # then set DATABASE_URL (and BACKEND_URL)
+cp .env.example .env.local    # then set DATABASE_URL, AUTH_SECRET and INTERNAL_JWT_SECRET
 pnpm install
 pnpm db:push                  # create/update the tables in your local database
 ```
@@ -101,7 +105,7 @@ Requires Python 3.11+.
 
 ```bash
 cd backend
-cp .env.example .env               # then set DATABASE_URL (same URL as the frontend)
+cp .env.example .env               # then set DATABASE_URL and INTERNAL_JWT_SECRET (same values as the frontend)
 python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
@@ -125,7 +129,7 @@ ruff format --check .
 
 ### 4. Frontend
 
-Requires Node.js 20+ and pnpm (the version is pinned in `frontend/package.json`; with Corepack, `corepack pnpm …` works without a global install).
+Requires Node.js 22.12+ and pnpm (the version is pinned in `frontend/package.json`; with Corepack, `corepack pnpm …` works without a global install).
 
 ```bash
 cd frontend
@@ -140,20 +144,43 @@ curl http://localhost:3000/api/health
 
 It returns 200 only when everything is `ok`, and 503 otherwise. The home page shows the same status.
 
-Frontend checks: `pnpm lint`, `pnpm typecheck`, `pnpm build`.
+Frontend checks: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`.
+
+### Authentication
+
+Sign up at `/signup`. Generate each secret with `openssl rand -base64 48`:
+
+| Variable | Where | Purpose |
+|---|---|---|
+| `AUTH_SECRET` | `frontend/.env.local` | Encrypts session cookies |
+| `INTERNAL_JWT_SECRET` | `frontend/.env.local` and `backend/.env` (same value) | Signs the identity token Next.js sends to FastAPI |
+
+**GitHub login is optional.** To turn it on, create a GitHub OAuth app with the callback URL `http://localhost:3000/api/auth/callback/github`, then set `AUTH_GITHUB_ID` and `AUTH_GITHUB_SECRET` in `frontend/.env.local`.
+
+### End-to-end tests
+
+Playwright runs the production build of both services against a separate database. **It deletes everything in that database on each run**, so it refuses any name that doesn't end in `_test`.
+
+```bash
+createdb roleradar_test                  # once
+cd frontend
+pnpm exec playwright install chromium    # once
+pnpm build && pnpm test:e2e              # set E2E_DATABASE_URL if your Postgres needs other credentials
+```
 
 ## Continuous integration
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request, with two parallel jobs:
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request, with three parallel jobs:
 
 - **Backend:** `ruff check`, `ruff format --check`, then `pytest` on Python 3.11, against a `postgres:16` service container. The committed migrations in `frontend/drizzle/` are applied to that container first, which proves they run on a real database.
-- **Frontend:** `pnpm lint`, `pnpm typecheck`, a **schema drift check** (`pnpm db:generate` must produce no new files), then `pnpm build` on Node 24. The build needs no database.
+- **Frontend:** `pnpm lint`, `pnpm typecheck`, `pnpm test`, a **schema drift check** (`pnpm db:generate` must produce no new files), then `pnpm build` on Node 24. The build needs no database or secrets.
+- **End-to-end:** Playwright signs up, logs in and checks that FastAPI confirms the user's identity, using both real servers and a `postgres:16` container.
 
 ## Roadmap
 
 1. ✅ Repo scaffold, health checks, status page, CI, docs
 2. ✅ PostgreSQL schema (Drizzle), live database health checks
-3. Auth (Auth.js: email/password + GitHub)
+3. ✅ Auth (Auth.js: email/password + GitHub)
 4. Application pipeline dashboard
 5. Matching core (deterministic scorer)
 6. `/api/v1/match` endpoints (text + PDF), LLM-written bullet suggestions with template fallback
