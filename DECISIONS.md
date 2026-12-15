@@ -354,3 +354,45 @@ The 15 popular boards take 21 MB in PostgreSQL, indexes included. At that averag
 - **Postings are scored automatically (Step 9):** fill `job_matches`, and reconsider keeping triage per resume (ADR-006).
 - **The 100-board limit is reached:** pay for storage, or store only the roles users look for.
 - **FastAPI runs as several processes:** its per-user limit is in memory, as in ADR-009.
+
+---
+
+## ADR-011: Scheduled runs: small repeated calls, free scoring, and cleanup of closed postings
+
+**Date:** 2026-12-15 · **Status:** Accepted · **Changes:** who may call FastAPI (ADR-005), manual-only syncing and which postings are kept when the last follower leaves (ADR-010)
+
+### Context
+Boards were synced only when someone clicked, so the feed went stale and nothing ranked it. Closed postings stayed as long as anyone followed the board. Doing this on a schedule means work without a signed-in user, on free hosting that limits how long a request may run. It must never spend money.
+
+### Decisions
+1. **GitHub Actions calls a Next.js endpoint every 6 hours.** Next.js owns all database writes, so the work belongs there. There is no queue or worker to pay for. Without its two secrets the workflow does nothing.
+2. **Each call does a little and says whether there is more.** It aims to finish within 50 seconds, with at most 5 boards and 300 scores. The workflow repeats it up to 10 times. All progress is in PostgreSQL, so a run that dies loses little.
+3. **`CRON_SECRET` is the only way in.** It's compared in constant time. If it's missing or under 32 characters the endpoint refuses everyone, in development too.
+4. **FastAPI sees a separate identity.** A scheduled run's token has its own audience, which only three free routes accept. `/suggestions`, the one route that costs money, refuses it. A test checks every route.
+5. **A lock row with an end time stops runs from overlapping.** PostgreSQL's session locks don't work through Neon's connection pooler. Boards are still claimed one by one, so manual syncs stay safe.
+6. **A board that fails waits at least 15 minutes, and the run goes on.** Boards are taken in order of when they became due, so a broken one can't hold up the rest.
+7. **`job_matches` holds the feed's scores**, for the active resume, by the rules in ADR-008. Users take turns, smallest backlog first. Users without a resume are skipped.
+8. **Version numbers show which scores are stale.** `jobs.content_version` goes up when a title or description changes. A match stores that and the `scoring_version`. Comparing times instead could miss a change made while scoring.
+9. **"Can't be scored" is saved as a null score**, so those postings aren't tried on every run.
+10. **Scores based on one or two skills rank after the others** and are marked "limited info". Otherwise a vague posting with one matching skill would lead the list.
+11. **Matches are derived data, so they can be deleted.** They no longer keep a posting when the last follower leaves, or automatic scoring would keep every posting forever. Matches for resumes that aren't active are removed unless the user has sorted them.
+12. **Postings closed for more than 30 days are deleted**, unless an application points to them. `match_reports` doesn't refer to postings: each report has its own copy of the text.
+13. **Users can score up to 100 postings at once with a button**, instead of waiting up to 6 hours after following a company or changing resume.
+
+### Tradeoffs we accept
+- One workflow run covers 50 boards and 3,000 scores at most. With 100 boards, a full refresh takes two runs.
+- A board that fails in a scheduled run can't be synced by hand for 15 minutes either.
+- A changed posting shows its old score until it's scored again.
+- Anyone with `CRON_SECRET` can start runs, but a run returns only counts and can't exceed its limits.
+- GitHub may start runs late, and turns schedules off in public repositories after 60 days without activity.
+- Users who never come back are still scored.
+- Triage is still stored per resume (ADR-006). Nothing in the app sets it yet.
+
+### Measured
+On a laptop, with made-up data: scoring took 17 to 91 ms per posting, depending on text length. A match takes about 300 bytes with its indexes, so a user with 6,000 postings needs about 1.8 MB. With 120,000 matches, finding every user's backlog took 112 ms and one ranked page 8 ms.
+
+### Revisit when
+- **The app is deployed (Step 10):** measure a run on the real hosts, and set the limits from that.
+- **Runs often end with work left:** run more often, or skip users who haven't signed in lately.
+- **Matches take a large share of the database:** store only the best ones per user.
+- **Users can dismiss postings in the feed:** move triage to the user and posting, without the resume.

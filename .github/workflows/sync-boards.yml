@@ -1,0 +1,79 @@
+name: Sync job boards
+
+# Asks the app to sync boards, score postings and delete old ones. The app does a little per call,
+# so this repeats the call until nothing is left. Does nothing until both secrets are set.
+on:
+  schedule:
+    # Every 6 hours. Not on the hour, when GitHub is busiest and may skip runs.
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: sync-boards
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  sync:
+    name: Sync boards and score postings
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Run
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          MAX_CALLS: 10
+          # FastAPI allows 10 board downloads a minute, and a call makes up to 5.
+          PAUSE_SECONDS: 30
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "::notice::Skipped. Set the APP_URL and CRON_SECRET repository secrets to turn on scheduled syncing."
+            exit 0
+          fi
+          case "$APP_URL" in
+            https://*) ;;
+            *) echo "::error::APP_URL must start with https://, so the secret is never sent in the clear."; exit 1 ;;
+          esac
+
+          reply=$(mktemp)
+          failures=0
+          for call in $(seq "$MAX_CALLS"); do
+            if [ "$call" -gt 1 ]; then sleep "$PAUSE_SECONDS"; fi
+            # The header goes through stdin, not the command line. Redirects aren't followed.
+            code=$(printf 'Authorization: Bearer %s' "$CRON_SECRET" |
+              curl --silent --show-error --max-time 90 --request POST --header @- \
+                --output "$reply" --write-out '%{http_code}' \
+                "${APP_URL%/}/api/internal/cron/sync-boards") || code=000
+            echo "Call $call: HTTP $code"
+
+            case "$code" in
+              200)
+                failures=0
+                jq -c . "$reply"
+                if [ "$(jq -r .more "$reply")" != "true" ]; then exit 0; fi
+                ;;
+              409)
+                echo "::notice::Another run is in progress."
+                exit 0
+                ;;
+              000 | 5??)
+                # The server may still be waking up.
+                failures=$((failures + 1))
+                if [ "$failures" -ge 3 ]; then
+                  echo "::error::The app failed 3 times in a row (HTTP $code)."
+                  exit 1
+                fi
+                ;;
+              *)
+                echo "::error::HTTP $code. Check that APP_URL and CRON_SECRET match the app's settings."
+                exit 1
+                ;;
+            esac
+          done
+          if [ "$failures" -gt 0 ]; then
+            echo "::error::The last call failed."
+            exit 1
+          fi
+          echo "::notice::More is left. The next run continues."

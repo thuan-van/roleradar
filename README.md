@@ -6,7 +6,7 @@ A job application tracker and resume matcher for new-grad software engineers.
 - **Match** your resume against a job description and get a 0–100 score and the reasons for it: skills you match, skills you're missing, keywords and role fit. Then get AI suggestions for rewording bullets you already have.
 - **Discover** roles from the public Greenhouse and Lever job boards of companies you follow, then save or score one in a click.
 
-> **Status:** early development. Steps 1–8 are done: the repo scaffold, CI, the PostgreSQL schema (Drizzle), live health checks, authentication (email/password, optional GitHub), the application pipeline dashboard, resume upload with text extraction, resume matching, AI bullet suggestions, and job board syncing. Boards are synced by hand: scheduled syncing is not built yet.
+> **Status:** early development. Steps 1–9 are done: the repo scaffold, CI, the PostgreSQL schema (Drizzle), live health checks, authentication (email/password, optional GitHub), the application pipeline dashboard, resume upload with text extraction, resume matching, AI bullet suggestions, job board syncing, and scheduled syncing with a ranked feed. It isn't deployed yet.
 
 ## Architecture
 
@@ -55,9 +55,11 @@ roleradar/
 │   │   ├── suggestions/      # Claude call, prompt, and the checks on every suggestion
 │   │   └── api/              # GET /health and, under /api/v1: GET /me, POST /resumes/extract,
 │   │                         #   POST /match, POST /suggestions, GET /suggestions/status,
-│   │                         #   POST /boards/fetch
+│   │                         #   POST /boards/fetch, POST /match/batch, GET /match/version
 │   └── tests/                # unit tests + integration/ (need PostgreSQL)
-├── .github/workflows/ci.yml  # lint + tests for both services
+├── .github/workflows/
+│   ├── ci.yml                # lint + tests for both services
+│   └── sync-boards.yml       # syncs boards and scores postings every 6 hours
 ├── docker-compose.yml        # local PostgreSQL 16
 ├── README.md
 └── DECISIONS.md
@@ -104,7 +106,7 @@ pnpm db:push                  # create/update the tables in your local database
 | `pnpm db:push` | Apply `schema.ts` directly to the database in `DATABASE_URL` (local development) |
 | `pnpm db:studio` | Browse the database in Drizzle Studio |
 
-Tables: `users`, `accounts`, `sessions`, `verification_tokens` (the Auth.js adapter set), plus `resumes`, `job_boards` and `jobs` (postings, shared by all users), `tracked_boards` (who follows which board), `job_matches` (unused until Step 9), `applications`, `application_events` (status history), `match_reports` (scores against pasted job descriptions), `bullet_suggestions` (the saved suggestions for a report) and `llm_requests` (counts AI generations for the daily limit). Tracked applications are deliberately independent of job matches and resumes. Only a resume's extracted text is stored, not the PDF. The reasons behind the design are in [DECISIONS.md](DECISIONS.md) (ADR-003, ADR-006, ADR-007, ADR-008, ADR-009 and ADR-010).
+Tables: `users`, `accounts`, `sessions`, `verification_tokens` (the Auth.js adapter set), plus `resumes`, `job_boards` and `jobs` (postings, shared by all users), `tracked_boards` (who follows which board), `job_matches` (how each posting scores against a user's active resume), `cron_locks` (stops scheduled runs from overlapping), `applications`, `application_events` (status history), `match_reports` (scores against pasted job descriptions), `bullet_suggestions` (the saved suggestions for a report) and `llm_requests` (counts AI generations for the daily limit). Tracked applications are deliberately independent of job matches and resumes. Only a resume's extracted text is stored, not the PDF. The reasons behind the design are in [DECISIONS.md](DECISIONS.md) (ADR-003, ADR-006, ADR-007, ADR-008, ADR-009, ADR-010 and ADR-011).
 
 ### 3. Backend
 
@@ -197,16 +199,44 @@ The checks are in [`backend/app/suggestions/grounding.py`](backend/app/suggestio
 
 Follow companies at `/jobs/boards`: pick one of 15 popular ones, or paste a careers link such as `https://jobs.lever.co/company`. Their postings appear at `/jobs`, where you can search, filter, save one to your applications or score your resume against it. No API key is needed.
 
-- **Syncing is manual.** A board can be synced every 15 minutes, whoever asks. Postings that have left the board are marked closed, not deleted. A failed sync changes no postings.
+- **Syncing** happens on a schedule if you set it up (below), or when you click Sync. A board can be synced every 15 minutes, whoever asks. Postings that have left the board are marked closed, not deleted. A failed sync changes no postings.
 - **Postings are shared, what you do with them is private.** Each board is stored once, and you see only the boards you follow. When a board's last follower removes it, its postings are deleted, except any saved to an application.
 - **Only two hosts are ever contacted:** `boards-api.greenhouse.io` and `api.lever.co`. A pasted link is used only to read the company's name from it.
 - **Limits:** 20 boards per user, 100 across the app, and 2,000 postings per board. These are in [`result.ts`](frontend/src/lib/boards/result.ts) and [`normalize.py`](backend/app/boards/normalize.py).
 
 The popular companies are listed in [`presets.ts`](frontend/src/lib/boards/presets.ts). If one changes provider, adding it says the board wasn't found.
 
+### Scheduled syncing and the ranked feed
+
+Open postings are scored against your active resume by the same rules as a match report, never by an LLM. At `/jobs`, sort by **Best matches** or set a minimum score. **Score new postings** scores up to 100 at once without waiting for the schedule. Postings that name only one or two skills are marked "limited info" and listed after the others, and postings that name none get no score.
+
+[`sync-boards.yml`](.github/workflows/sync-boards.yml) runs every 6 hours. It calls `POST /api/internal/cron/sync-boards` until nothing is left, up to 10 times. Each call:
+
+1. deletes postings that closed more than 30 days ago, unless they're saved to an application
+2. syncs up to 5 boards that someone follows and hasn't paused, and that haven't been synced for 3 hours
+3. scores up to 300 postings
+
+To turn it on:
+
+| Where | Name | Value |
+|---|---|---|
+| The app's environment | `CRON_SECRET` | At least 32 characters: `openssl rand -hex 32`. While it's unset, the endpoint refuses every request |
+| The app's environment | `CLOSED_POSTING_RETENTION_DAYS` | Optional. Default 30 |
+| GitHub: Settings → Secrets and variables → Actions | `CRON_SECRET` | The same value |
+| GitHub: the same place | `APP_URL` | The app's address, starting with `https://` |
+
+Without the GitHub secrets the workflow does nothing and succeeds. You can also start it by hand from the Actions tab, or call the endpoint yourself:
+
+```bash
+curl -X POST -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/internal/cron/sync-boards
+# {"status":"ok","more":false,"boards":{"synced":2,"failed":0},"postings":{"scored":41,"failedBatches":0,"deleted":0}}
+```
+
+`more` means another call has work to do. The other replies are 401 (wrong secret), 409 (another run is going) and 503 (`CRON_SECRET` isn't set, or FastAPI is down). GitHub may start scheduled runs late, and turns them off in public repositories after 60 days without activity.
+
 ### Database and end-to-end tests
 
-`pnpm test:db` checks the application, resume, match report, suggestion and job board queries (user scoping, status history, the active resume, syncing, limits) against a real PostgreSQL. Playwright runs the production build of both services, with small fake servers in place of Anthropic, Greenhouse and Lever, so no test needs an API key, costs anything or uses the network. Both use a separate database and **delete everything in it on each run**, so they refuse any name that doesn't end in `_test`.
+`pnpm test:db` checks the application, resume, match report, suggestion and job board queries (user scoping, status history, the active resume, syncing, scheduled runs, limits) against a real PostgreSQL. Playwright runs the production build of both services, with small fake servers in place of Anthropic, Greenhouse and Lever, so no test needs an API key, costs anything or uses the network. Both use a separate database and **delete everything in it on each run**, so they refuse any name that doesn't end in `_test`.
 
 ```bash
 createdb roleradar_test                  # once
@@ -222,7 +252,7 @@ pnpm build && pnpm test:e2e              # set E2E_DATABASE_URL if your Postgres
 
 - **Backend:** `ruff check`, `ruff format --check`, then `pytest` on Python 3.11, against a `postgres:16` service container. The committed migrations in `frontend/drizzle/` are applied to that container first, which proves they run on a real database.
 - **Frontend:** `pnpm lint`, `pnpm typecheck`, `pnpm test`, a **schema drift check** (`pnpm db:generate` must produce no new files), then `pnpm build` on Node 24. The build needs no database or secrets.
-- **End-to-end:** the database tests, then Playwright against both real servers and a `postgres:16` container: sign-up and login, identity confirmed by FastAPI, the application pipeline, resume uploads (including unusable files), resume matching, bullet suggestions and job boards (against the fake servers), and one user being unable to open another's data.
+- **End-to-end:** the database tests, then Playwright against both real servers and a `postgres:16` container: sign-up and login, identity confirmed by FastAPI, the application pipeline, resume uploads (including unusable files), resume matching, bullet suggestions job boards and scheduled syncing (against the fake servers), and one user being unable to open another's data.
 
 ## Roadmap
 
@@ -234,5 +264,5 @@ pnpm build && pnpm test:e2e              # set E2E_DATABASE_URL if your Postgres
 6. ✅ Resume matching: deterministic scorer, `/api/v1/match` and match reports
 7. ✅ AI bullet suggestions, checked against the resume
 8. ✅ Greenhouse / Lever job boards: follow, sync, browse, save and score
-9. Scheduled syncing, automatic feed scoring
+9. ✅ Scheduled syncing, automatic feed scoring, closed-posting cleanup
 10. CI hardening, seed data, deployment
