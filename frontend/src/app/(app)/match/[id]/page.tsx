@@ -10,6 +10,10 @@ import { getMatchReport } from "@/server/match-reports";
 import { LocalTime } from "../../local-time";
 import { Breakdown } from "./breakdown";
 import { DeleteReportButton } from "./delete-report-button";
+import { Suggestions } from "./suggestions";
+
+// Writing suggestions is slow. Hosts such as Vercel end requests sooner unless told otherwise.
+export const maxDuration = 60;
 
 export const metadata: Metadata = { title: "Match report · RoleRadar" };
 
@@ -67,6 +71,7 @@ export default async function MatchReportPage({ params }: { params: Promise<{ id
             </p>
           )}
           <Breakdown breakdown={breakdown.data} />
+          <Suggestions userId={user.id} reportId={report.id} breakdown={breakdown.data} />
         </>
       ) : (
         <p className={NOTE}>This report&apos;s breakdown can&apos;t be shown. Score it again.</p>

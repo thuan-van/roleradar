@@ -7,6 +7,7 @@ import { E2E_DATABASE_URL } from "./e2e/env";
 // Separate ports and throwaway secrets, so this never touches running dev servers or real config.
 const WEB_URL = "http://localhost:3200";
 const API_URL = "http://localhost:8200";
+const FAKE_ANTHROPIC_URL = "http://localhost:8300";
 const INTERNAL_JWT_SECRET = "e2e-only-internal-secret-not-used-anywhere-else";
 
 const venvPython = "../backend/.venv/bin/python";
@@ -23,10 +24,21 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [
     {
+      // Stands in for Anthropic, so tests need no API key and cost nothing.
+      command: "node e2e/fake-anthropic.mjs 8300",
+      url: FAKE_ANTHROPIC_URL,
+    },
+    {
       command: `${python} -m uvicorn app.main:app --port 8200`,
       cwd: "../backend",
       url: `${API_URL}/health`,
-      env: { DATABASE_URL: E2E_DATABASE_URL, INTERNAL_JWT_SECRET },
+      env: {
+        DATABASE_URL: E2E_DATABASE_URL,
+        INTERNAL_JWT_SECRET,
+        // Set here, so a real key in a developer's .env is never used.
+        ANTHROPIC_API_KEY: "e2e-fake-key",
+        ANTHROPIC_BASE_URL: FAKE_ANTHROPIC_URL,
+      },
     },
     {
       // Runs the production build: `pnpm build` first.
