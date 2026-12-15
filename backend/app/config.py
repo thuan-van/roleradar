@@ -6,6 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 _PSYCOPG_SCHEME = "postgresql+psycopg://"
 _PLAIN_SCHEMES = ("postgresql://", "postgres://")
 MIN_JWT_SECRET_LENGTH = 32
+DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-6"
 
 
 class Settings(BaseSettings):
@@ -19,6 +20,11 @@ class Settings(BaseSettings):
     database_url: str | None = None
     # Shared with Next.js, which signs a short-lived token per request (see app/security.py).
     internal_jwt_secret: SecretStr | None = None
+    # Without a key, resume suggestions are turned off and everything else works.
+    anthropic_api_key: SecretStr | None = None
+    anthropic_model: str = DEFAULT_ANTHROPIC_MODEL
+    # Only for tests, which point it at a fake server.
+    anthropic_base_url: str | None = None
 
     @field_validator("database_url", mode="before")
     @classmethod
@@ -42,6 +48,18 @@ class Settings(BaseSettings):
             return None
         if len(value.get_secret_value()) < MIN_JWT_SECRET_LENGTH:
             raise ValueError(f"must be at least {MIN_JWT_SECRET_LENGTH} characters")
+        return value
+
+    @field_validator("anthropic_api_key", "anthropic_base_url", mode="before")
+    @classmethod
+    def blank_is_unset(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("anthropic_model", mode="before")
+    @classmethod
+    def blank_is_default(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return DEFAULT_ANTHROPIC_MODEL
         return value
 
 

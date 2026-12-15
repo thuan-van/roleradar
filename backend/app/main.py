@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 
 from app import __version__
-from app.api import health, match, me, resumes
+from app.api import health, match, me, resumes, suggestions
 from app.config import get_settings
 
 
@@ -12,6 +12,7 @@ def create_app() -> FastAPI:
     app.include_router(me.router)
     app.include_router(resumes.router)
     app.include_router(match.router)
+    app.include_router(suggestions.router)
     return app
 
 
