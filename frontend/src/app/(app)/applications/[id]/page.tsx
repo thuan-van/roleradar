@@ -6,10 +6,10 @@ import { applicationIdSchema } from "@/lib/applications/validation";
 import { getApplication } from "@/server/applications";
 import { requireUser } from "@/server/current-user";
 
+import { LocalTime } from "../../local-time";
 import { StatusSelect } from "../../status-select";
 import { ApplicationForm } from "../application-form";
 import { DeleteButton } from "./delete-button";
-import { LocalTime } from "./local-time";
 
 export const metadata: Metadata = { title: "Application · RoleRadar" };
 

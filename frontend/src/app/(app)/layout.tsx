@@ -15,6 +15,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <Link href="/dashboard" className="text-neutral-600 hover:text-neutral-900">
               Dashboard
             </Link>
+            <Link href="/resumes" className="text-neutral-600 hover:text-neutral-900">
+              Resumes
+            </Link>
           </nav>
           <form action={logOut}>
             <button type="submit" className="text-sm text-neutral-600 hover:text-neutral-900">
