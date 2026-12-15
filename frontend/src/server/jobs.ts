@@ -1,6 +1,18 @@
 import "server-only";
 
-import { and, count, eq, getTableColumns, ilike, isNotNull, isNull, or, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  eq,
+  getTableColumns,
+  gte,
+  ilike,
+  isNotNull,
+  isNull,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 
 import { getDb, schema } from "@/db";
 import type { Job } from "@/db/schema";
@@ -12,28 +24,50 @@ import { type JobFilters, PAGE_SIZE, searchPatterns } from "@/lib/jobs/filters";
  * another board and one that doesn't exist are indistinguishable to the caller (null).
  */
 
-const { applications, jobs, trackedBoards } = schema;
+const { applications, jobMatches, jobs, resumes, trackedBoards } = schema;
 
 const visibleTo = (userId: string) =>
   and(eq(trackedBoards.boardId, jobs.boardId), eq(trackedBoards.userId, userId));
 const savedBy = (userId: string) =>
   and(eq(applications.jobId, jobs.id), eq(applications.userId, userId));
 
+/** The user's active resume, and how the posting scored against it. */
+const activeResume = (userId: string) => and(eq(resumes.userId, userId), resumes.isActive);
+const scoredFor = (userId: string) =>
+  and(
+    eq(jobMatches.userId, userId),
+    eq(jobMatches.resumeId, resumes.id),
+    eq(jobMatches.jobId, jobs.id),
+  );
+
+/** `score` is null if the posting hasn't been scored, or can't be. */
+export type JobScore = { score: number | null; fewSkills: boolean | null };
+
+const NEWEST: SQL[] = [sql`${jobs.postedAt} DESC NULLS LAST`, sql`${jobs.id}`];
+/** Scores based on very few skills say little, so they come after the others. */
+const BEST: SQL[] = [
+  sql`CASE WHEN ${jobMatches.score} IS NULL THEN 2 WHEN ${jobMatches.fewSkills} THEN 1 ELSE 0 END`,
+  sql`${jobMatches.score} DESC NULLS LAST`,
+  ...NEWEST,
+];
+
 export type JobSummary = Pick<
   Job,
   "id" | "title" | "company" | "department" | "location" | "source" | "postedAt" | "closedAt"
-> & { applicationId: string | null };
+> &
+  JobScore & { applicationId: string | null };
 
-/** One page of postings, newest first, and how many there are in all. */
+/** One page of postings, and how many there are in all. */
 export async function listJobs(
   userId: string,
-  { q, board, source, status, page }: JobFilters,
+  { q, board, source, status, sort, min, page }: JobFilters,
 ): Promise<{ jobs: JobSummary[]; total: number }> {
   const where = and(
     board ? eq(jobs.boardId, board) : undefined,
     source ? eq(jobs.source, source) : undefined,
     status === "open" ? isNull(jobs.closedAt) : undefined,
     status === "closed" ? isNotNull(jobs.closedAt) : undefined,
+    min ? gte(jobMatches.score, min) : undefined,
     ...searchPatterns(q).map((pattern) =>
       or(
         ilike(jobs.title, pattern),
@@ -57,18 +91,24 @@ export async function listJobs(
         postedAt: jobs.postedAt,
         closedAt: jobs.closedAt,
         applicationId: applications.id,
+        score: jobMatches.score,
+        fewSkills: jobMatches.fewSkills,
       })
       .from(jobs)
       .innerJoin(trackedBoards, visibleTo(userId))
       .leftJoin(applications, savedBy(userId))
+      .leftJoin(resumes, activeResume(userId))
+      .leftJoin(jobMatches, scoredFor(userId))
       .where(where)
-      .orderBy(sql`${jobs.postedAt} DESC NULLS LAST`, jobs.id)
+      .orderBy(...(sort === "best" ? BEST : NEWEST))
       .limit(PAGE_SIZE)
       .offset((page - 1) * PAGE_SIZE),
     db
       .select({ total: count() })
       .from(jobs)
       .innerJoin(trackedBoards, visibleTo(userId))
+      .leftJoin(resumes, activeResume(userId))
+      .leftJoin(jobMatches, scoredFor(userId))
       .where(where),
   ]);
   return { jobs: rows, total };
@@ -77,12 +117,19 @@ export async function listJobs(
 export async function getJob(
   userId: string,
   id: string,
-): Promise<(Job & { applicationId: string | null }) | null> {
+): Promise<(Job & JobScore & { applicationId: string | null }) | null> {
   const [row] = await getDb()
-    .select({ ...getTableColumns(jobs), applicationId: applications.id })
+    .select({
+      ...getTableColumns(jobs),
+      applicationId: applications.id,
+      score: jobMatches.score,
+      fewSkills: jobMatches.fewSkills,
+    })
     .from(jobs)
     .innerJoin(trackedBoards, visibleTo(userId))
     .leftJoin(applications, savedBy(userId))
+    .leftJoin(resumes, activeResume(userId))
+    .leftJoin(jobMatches, scoredFor(userId))
     .where(eq(jobs.id, id));
   return row ?? null;
 }

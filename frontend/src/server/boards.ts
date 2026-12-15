@@ -1,6 +1,22 @@
 import "server-only";
 
-import { and, count, countDistinct, eq, exists, isNull, ne, notExists, notInArray, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  countDistinct,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  ne,
+  notExists,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
 
 import { getDb, schema } from "@/db";
 import type { JobBoard } from "@/db/schema";
@@ -28,8 +44,10 @@ const { applications, jobBoards, jobMatches, jobs, trackedBoards } = schema;
 const minutesFromNow = (minutes: number) => sql`now() + make_interval(mins => ${minutes})`;
 const SYNC_EVERY_MINUTES = 15;
 const RETRY_AFTER_MINUTES = 1;
-/** Longer than a sync can take (TIMEOUT_MS in board-actions.ts). */
+/** Longer than a sync can take (FETCH_TIMEOUT_MS in board-sync.ts). */
 const CLAIM_MINUTES = 1;
+/** Scheduled runs leave alone a board synced more recently than this, by anyone. */
+const SCHEDULED_SYNC_HOURS = 3;
 
 const tracked = (userId: string, boardId: string) =>
   and(eq(trackedBoards.userId, userId), eq(trackedBoards.boardId, boardId));
@@ -147,6 +165,12 @@ export async function trackFetchedBoard(
 // --- Syncing -----------------------------------------------------------------------------------
 
 export type ClaimedBoard = Pick<JobBoard, "id" | "source" | "token" | "company">;
+const CLAIMED = {
+  id: jobBoards.id,
+  source: jobBoards.source,
+  token: jobBoards.token,
+  company: jobBoards.company,
+};
 export type Claim =
   | { board: ClaimedBoard }
   | { problem: "not_tracked" | "paused" }
@@ -170,12 +194,7 @@ export async function claimSync(userId: string, boardId: string): Promise<Claim>
         ),
       ),
     )
-    .returning({
-      id: jobBoards.id,
-      source: jobBoards.source,
-      token: jobBoards.token,
-      company: jobBoards.company,
-    });
+    .returning(CLAIMED);
   if (board) return { board };
 
   const [current] = await db
@@ -187,6 +206,46 @@ export async function claimSync(userId: string, boardId: string): Promise<Claim>
   return current.isPaused
     ? { problem: "paused" }
     : { problem: "too_soon", retryAt: current.retryAt };
+}
+
+/** Boards a scheduled run should sync: due, and followed by someone who hasn't paused them. */
+const due = () =>
+  and(
+    lte(jobBoards.nextSyncAt, sql`now()`),
+    or(
+      isNull(jobBoards.lastSyncedAt),
+      lt(jobBoards.lastSyncedAt, sql`now() - make_interval(hours => ${SCHEDULED_SYNC_HOURS})`),
+    ),
+    exists(
+      getDb()
+        .select({ one: sql`1` })
+        .from(trackedBoards)
+        .where(and(eq(trackedBoards.boardId, jobBoards.id), eq(trackedBoards.isPaused, false))),
+    ),
+  );
+
+/** Takes the right to sync the board that has waited longest, for a scheduled run. */
+export async function claimDueBoard(): Promise<ClaimedBoard | null> {
+  const db = getDb();
+  const next = db
+    .select({ id: jobBoards.id })
+    .from(jobBoards)
+    .where(due())
+    // A board that failed is due later than the others, so it can't hold them up.
+    .orderBy(asc(jobBoards.nextSyncAt), jobBoards.id)
+    .limit(1)
+    .for("update", { skipLocked: true });
+  const [board] = await db
+    .update(jobBoards)
+    .set({ nextSyncAt: minutesFromNow(CLAIM_MINUTES) })
+    .where(inArray(jobBoards.id, next))
+    .returning(CLAIMED);
+  return board ?? null;
+}
+
+export async function hasDueBoard(): Promise<boolean> {
+  const rows = await getDb().select({ id: jobBoards.id }).from(jobBoards).where(due()).limit(1);
+  return rows.length > 0;
 }
 
 /** Saves a claimed board's postings. False if everyone stopped following it meanwhile. */
@@ -212,21 +271,28 @@ export async function finishSync(board: ClaimedBoard, result: BoardResult): Prom
  * Records that a claimed board couldn't be synced. Its postings are left as they were, even when
  * the board wasn't found: that can be temporary. With no code, the fault was ours, so the board
  * isn't blamed and can be tried again at once.
+ *
+ * A scheduled run always waits before trying a board again, or one that keeps failing would be
+ * fetched over and over. Being busy is the exception: the board wasn't fetched at all.
  */
 export async function failSync(
   boardId: string,
   code: BoardErrorCode | null,
   retryAfterSeconds?: number,
+  scheduled = false,
 ): Promise<void> {
   const boardsFault = code !== null && code !== "busy";
-  const minutes = Math.ceil((retryAfterSeconds ?? RETRY_AFTER_MINUTES * 60) / 60);
+  const mustWait = boardsFault || (scheduled && code !== "busy");
+  const minutes = Math.max(
+    Math.ceil((retryAfterSeconds ?? RETRY_AFTER_MINUTES * 60) / 60),
+    scheduled ? SYNC_EVERY_MINUTES : 0,
+  );
   await getDb()
     .update(jobBoards)
-    .set(
-      boardsFault
-        ? { lastError: code, nextSyncAt: minutesFromNow(minutes) }
-        : { nextSyncAt: sql`now()` },
-    )
+    .set({
+      ...(boardsFault && { lastError: code }),
+      nextSyncAt: mustWait ? minutesFromNow(minutes) : sql`now()`,
+    })
     .where(eq(jobBoards.id, boardId));
 }
 
@@ -251,6 +317,11 @@ const CHANGED = sql.join(
   sql` OR `,
 );
 
+/** Changes when the text that's scored does, which makes existing scores stale. */
+const CONTENT_VERSION = sql`${jobs.contentVersion} + CASE WHEN
+  ${jobs.title} IS DISTINCT FROM excluded.title
+  OR ${jobs.description} IS DISTINCT FROM excluded.description THEN 1 ELSE 0 END`;
+
 /** Makes the stored postings match a fetched board. Call while holding the board's lock. */
 async function savePostings(
   tx: Transaction,
@@ -272,7 +343,7 @@ async function savePostings(
       .values(rows.slice(start, start + BATCH_SIZE))
       .onConflictDoUpdate({
         target: [jobs.source, jobs.externalId],
-        set: INCOMING,
+        set: { ...INCOMING, contentVersion: CONTENT_VERSION },
         // Unchanged rows aren't rewritten, and a board can't take over another's posting.
         setWhere: sql`${jobs.boardId} = excluded.board_id AND (${CHANGED})`,
       });
@@ -304,6 +375,41 @@ async function savePostings(
     .where(eq(jobBoards.id, board.id));
 }
 
+// --- Deleting ----------------------------------------------------------------------------------
+
+/** No application points to the posting. */
+const notSaved = (tx: Transaction) =>
+  notExists(
+    tx
+      .select({ one: sql`1` })
+      .from(applications)
+      .where(eq(applications.jobId, jobs.id)),
+  );
+
+/**
+ * Deletes postings that closed more than `days` ago, oldest first, unless an application points to
+ * them. Match reports keep their own copy of the text, so they don't need the posting.
+ */
+export async function deleteExpiredPostings(days: number, limit: number): Promise<number> {
+  return getDb().transaction(async (tx) => {
+    // Locked first. The delete then sees any application saved while we waited for a lock.
+    const expired = await tx
+      .select({ id: jobs.id })
+      .from(jobs)
+      .where(and(lt(jobs.closedAt, sql`now() - make_interval(days => ${days})`), notSaved(tx)))
+      .orderBy(asc(jobs.closedAt))
+      .limit(limit)
+      .for("update", { skipLocked: true });
+    if (expired.length === 0) return 0;
+    const ids = expired.map(({ id }) => id);
+    const deleted = await tx
+      .delete(jobs)
+      .where(and(inArray(jobs.id, ids), notSaved(tx)))
+      .returning({ id: jobs.id });
+    return deleted.length;
+  });
+}
+
 // --- Pausing and removing ----------------------------------------------------------------------
 
 export async function pauseBoard(
@@ -321,7 +427,7 @@ export async function pauseBoard(
 
 /**
  * Stops following a board. When nobody else follows it, its postings are deleted to save space,
- * except those an application or match points to.
+ * except those an application points to. Scores are worked out again if the user comes back.
  */
 export async function untrackBoard(userId: string, boardId: string): Promise<boolean> {
   return getDb().transaction(async (tx) => {
@@ -335,6 +441,17 @@ export async function untrackBoard(userId: string, boardId: string): Promise<boo
       .where(tracked(userId, boardId))
       .returning({ boardId: trackedBoards.boardId });
     if (deleted.length === 0) return false;
+    await tx
+      .delete(jobMatches)
+      .where(
+        and(
+          eq(jobMatches.userId, userId),
+          inArray(
+            jobMatches.jobId,
+            tx.select({ id: jobs.id }).from(jobs).where(eq(jobs.boardId, boardId)),
+          ),
+        ),
+      );
 
     const [other] = await tx
       .select({ userId: trackedBoards.userId })
@@ -343,13 +460,7 @@ export async function untrackBoard(userId: string, boardId: string): Promise<boo
       .limit(1);
     if (other) return true;
 
-    const uses = (table: typeof applications | typeof jobMatches) =>
-      tx.select({ one: sql`1` }).from(table).where(eq(table.jobId, jobs.id));
-    await tx
-      .delete(jobs)
-      .where(
-        and(eq(jobs.boardId, boardId), notExists(uses(applications)), notExists(uses(jobMatches))),
-      );
+    await tx.delete(jobs).where(and(eq(jobs.boardId, boardId), notSaved(tx)));
     // Marks the postings as gone, so following it again fetches them.
     await tx
       .update(jobBoards)

@@ -3,20 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { type BoardRef, parseBoard } from "@/lib/boards/input";
-import {
-  boardErrorMessage,
-  type BoardFailure,
-  boardFailure,
-  type BoardResult,
-  boardResultSchema,
-  MAX_TRACKED_BOARDS,
-} from "@/lib/boards/result";
+import { parseBoard } from "@/lib/boards/input";
+import { boardErrorMessage, MAX_TRACKED_BOARDS } from "@/lib/boards/result";
 import { backendFetch } from "@/server/backend-client";
+import { fetchBoard, logFailure, syncClaimedBoard } from "@/server/board-sync";
 import {
   claimSync,
-  failSync,
-  finishSync,
   pauseBoard,
   trackFetchedBoard,
   trackStoredBoard,
@@ -39,32 +31,7 @@ const PROBLEMS = {
   total_limit: "RoleRadar is following as many boards as it can right now.",
 };
 
-// FastAPI gives up on the board after 25 seconds (DEADLINE_SECONDS in client.py), then needs a
-// few more to clean a large one. Must stay under CLAIM_MINUTES in boards.ts.
-const TIMEOUT_MS = 40_000;
-
 const idSchema = z.uuid();
-
-function logFailure(action: string, error: unknown) {
-  // The driver's message can include query parameters, so log only the error type.
-  console.error(`${action} failed:`, error instanceof Error ? error.name : "unknown error");
-}
-
-async function fetchBoard({ source, token }: BoardRef): Promise<BoardResult | BoardFailure> {
-  try {
-    const res = await backendFetch("/api/v1/boards/fetch", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ source, token }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    const body: unknown = await res.json();
-    return res.ok ? boardResultSchema.parse(body) : boardFailure(body);
-  } catch (error) {
-    logFailure("Fetching a job board", error);
-    return { code: null };
-  }
-}
 
 async function sync(userId: string, boardId: string): Promise<BoardActionResult> {
   const claim = await claimSync(userId, boardId);
@@ -74,20 +41,10 @@ async function sync(userId: string, boardId: string): Promise<BoardActionResult>
     }
     return { error: claim.problem === "paused" ? "Resume this board to sync it." : NOT_FOUND };
   }
-  const { board } = claim;
-  try {
-    const result = await fetchBoard(board);
-    if ("code" in result) {
-      await failSync(board.id, result.code, result.retryAfterSeconds);
-      return { error: boardErrorMessage(result.code) };
-    }
-    if (!(await finishSync(board, result))) return { error: NOT_FOUND };
-    return { message: `Synced ${board.company}: ${result.jobs.length} open postings.` };
-  } catch (error) {
-    // Saving failed and was rolled back. Let the board be tried again.
-    await failSync(board.id, null).catch(() => {});
-    throw error;
-  }
+  const result = await syncClaimedBoard(claim.board, backendFetch);
+  if ("failure" in result) return { error: boardErrorMessage(result.failure.code) };
+  if (!result.saved) return { error: NOT_FOUND };
+  return { message: `Synced ${claim.board.company}: ${result.openJobs} open postings.` };
 }
 
 /** Follows a board, given its name or careers URL. Nothing is saved unless it can be fetched. */
@@ -107,7 +64,7 @@ export async function addBoardAction(input: {
       await sync(user.id, added.id).catch((error) => logFailure("Syncing a new board", error));
     }
     if (!added) {
-      const result = await fetchBoard(ref);
+      const result = await fetchBoard(ref, backendFetch);
       if ("code" in result) return { error: boardErrorMessage(result.code) };
       added = await trackFetchedBoard(user.id, ref, result);
     }

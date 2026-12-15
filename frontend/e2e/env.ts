@@ -5,3 +5,5 @@ export const E2E_DATABASE_URL =
 if (!new URL(E2E_DATABASE_URL).pathname.endsWith("_test")) {
   throw new Error("E2E_DATABASE_URL must name a database ending in _test: its contents are deleted.");
 }
+
+export const CRON_SECRET = "e2e-only-cron-secret-not-used-anywhere-else";

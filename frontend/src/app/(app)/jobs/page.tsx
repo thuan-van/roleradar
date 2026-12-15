@@ -6,9 +6,12 @@ import { jobsUrl, PAGE_SIZE, parseFilters } from "@/lib/jobs/filters";
 import { listTrackedBoards } from "@/server/boards";
 import { requireUser } from "@/server/current-user";
 import { type JobSummary, listJobs } from "@/server/jobs";
+import { countResumes } from "@/server/resumes";
 
 import { LocalTime } from "../local-time";
 import { JobActions } from "./job-actions";
+import { ScoreBadge } from "./score-badge";
+import { ScorePostings } from "./score-postings";
 
 export const metadata: Metadata = { title: "Jobs · RoleRadar" };
 
@@ -33,6 +36,7 @@ function JobRow({ job }: { job: JobSummary }) {
             Closed
           </span>
         )}
+        <ScoreBadge score={job.score} fewSkills={job.fewSkills} />
         <p className="text-sm break-words text-neutral-600">
           {[job.company, job.department, job.location].filter(Boolean).join(" · ")}
         </p>
@@ -58,9 +62,10 @@ export default async function JobsPage({
 }) {
   const user = await requireUser();
   const filters = parseFilters(await searchParams);
-  const [boards, { jobs, total }] = await Promise.all([
+  const [boards, { jobs, total }, resumeCount] = await Promise.all([
     listTrackedBoards(user.id),
     listJobs(user.id, filters),
+    countResumes(user.id),
   ]);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -88,12 +93,22 @@ export default async function JobsPage({
         </p>
       ) : (
         <>
+          {resumeCount > 0 ? (
+            <ScorePostings />
+          ) : (
+            <p className="mt-6 text-sm text-neutral-600">
+              <Link href="/resumes" className="font-medium text-neutral-900 underline">
+                Upload a resume
+              </Link>{" "}
+              to see how well each posting matches it.
+            </p>
+          )}
           {/* A plain GET form, so a search is a link that can be saved. Keyed, so the fields
               follow the URL when it changes. */}
           <form
             key={jobsUrl(filters)}
             action="/jobs"
-            className="mt-6 grid items-end gap-4 rounded-xl border border-neutral-200 bg-white p-6 shadow-sm sm:grid-cols-2 lg:grid-cols-5"
+            className="mt-4 grid items-end gap-4 rounded-xl border border-neutral-200 bg-white p-6 shadow-sm sm:grid-cols-2 lg:grid-cols-5"
           >
             <label className={`${LABEL} sm:col-span-2`}>
               Search
@@ -135,6 +150,25 @@ export default async function JobsPage({
                 <option value="closed">Closed</option>
                 <option value="all">All</option>
               </select>
+            </label>
+            <label className={LABEL}>
+              Sort by
+              <select name="sort" defaultValue={filters.sort} className={INPUT}>
+                <option value="newest">Newest</option>
+                <option value="best">Best matches</option>
+              </select>
+            </label>
+            <label className={LABEL}>
+              Minimum score
+              <input
+                type="number"
+                name="min"
+                min={1}
+                max={100}
+                defaultValue={filters.min}
+                placeholder="Any"
+                className={INPUT}
+              />
             </label>
             <div className="flex items-center gap-4 sm:col-span-2 lg:col-span-5">
               <button

@@ -17,6 +17,9 @@ const filtersSchema = z.object({
   board: z.preprocess(first, z.uuid().optional().catch(undefined)),
   source: z.preprocess(first, z.enum(["greenhouse", "lever"]).optional().catch(undefined)),
   status: z.preprocess(first, z.enum(["open", "closed", "all"]).catch("open")),
+  sort: z.preprocess(first, z.enum(["newest", "best"]).catch("newest")),
+  /** Lowest match score to show. An empty field means no limit. */
+  min: z.preprocess(first, z.coerce.number().int().min(1).max(100).optional().catch(undefined)),
   page: z.preprocess(first, z.coerce.number().int().min(1).max(10_000).catch(1)),
 });
 
@@ -26,12 +29,14 @@ export const parseFilters = (params: Record<string, string | string[] | undefine
   filtersSchema.parse(params);
 
 /** The URL for a page of results, leaving out defaults. */
-export function jobsUrl({ q, board, source, status, page }: JobFilters): string {
+export function jobsUrl({ q, board, source, status, sort, min, page }: JobFilters): string {
   const params = new URLSearchParams();
   if (q) params.set("q", q);
   if (board) params.set("board", board);
   if (source) params.set("source", source);
   if (status !== "open") params.set("status", status);
+  if (sort !== "newest") params.set("sort", sort);
+  if (min) params.set("min", String(min));
   if (page > 1) params.set("page", String(page));
   return params.size ? `/jobs?${params}` : "/jobs";
 }

@@ -1,7 +1,7 @@
 import { jwtVerify } from "jose";
 import { expect, test } from "vitest";
 
-import { signInternalToken } from "./internal-token";
+import { signCronToken, signInternalToken } from "./internal-token";
 
 const SECRET = "test-secret-that-is-long-enough-for-hs256";
 
@@ -16,4 +16,13 @@ test("signs a 60-second token for one user", async () => {
 
 test.each(["", "too-short"])("refuses to sign with a weak secret (%j)", (secret) => {
   expect(() => signInternalToken("user-1", secret)).toThrow(/INTERNAL_JWT_SECRET/);
+});
+
+test("a scheduled run's token has its own audience, so it can't pass for a user's", async () => {
+  const { payload } = await jwtVerify(
+    await signCronToken(SECRET),
+    new TextEncoder().encode(SECRET),
+  );
+  expect(payload).toMatchObject({ sub: "cron", iss: "roleradar-web", aud: "roleradar-api-cron" });
+  expect(payload.exp! - payload.iat!).toBe(60);
 });

@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 
 import { defineConfig, devices } from "@playwright/test";
 
-import { E2E_DATABASE_URL } from "./e2e/env";
+import { CRON_SECRET, E2E_DATABASE_URL } from "./e2e/env";
 
 // Separate ports and throwaway secrets, so this never touches running dev servers or real config.
 const WEB_URL = "http://localhost:3200";
@@ -57,6 +57,7 @@ export default defineConfig({
         AUTH_SECRET: "e2e-only-auth-secret-not-used-anywhere-else",
         AUTH_TRUST_HOST: "true",
         INTERNAL_JWT_SECRET,
+        CRON_SECRET,
         // Blank, so keys in a developer's .env.local don't turn GitHub login on.
         AUTH_GITHUB_ID: "",
         AUTH_GITHUB_SECRET: "",
