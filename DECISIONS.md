@@ -243,3 +243,40 @@ Job matching needs the text of a user's resume, and resumes arrive as PDFs. PDFs
 - **Before a public deployment:** rate-limit uploads, along with login (ADR-005).
 - **Users want their original file back, or we change parsers:** store the PDF in object storage.
 - **Scanned resumes turn out to be common:** add OCR.
+
+---
+
+## ADR-008: Deterministic, explainable matching; reports for pasted jobs are private
+
+**Date:** 2026-12-15 · **Status:** Accepted
+
+### Context
+Users want to know how well their resume fits a job, and why. A score is only useful if it can be explained and doesn't change between runs. The job description is text the user pasted, so it isn't one of the shared postings in `jobs`.
+
+### Decisions
+1. **Scoring uses rules, not an LLM.** FastAPI finds skills with a hand-written list of names and aliases ("Postgres" is PostgreSQL) and compares the two texts. The same input always gives the same result. As with resumes (ADR-007), FastAPI stores nothing and Next.js saves the result.
+2. **Weights: 70 skills, 20 keywords, 10 role.** If a part can't be judged, its points are shared among the others and the report says so. Keywords are judged only when at least 3 non-skill words appear more than once.
+3. **Rules that follow how postings are written:**
+   - Either/or lists ("Python, Java or Go", "one of…", "languages such as…") are one requirement, met by any of them.
+   - Skills described as preferred, a plus or nice to have count half.
+   - A specific skill satisfies a general one (PostgreSQL covers SQL), never the reverse.
+   - Names that are ordinary words, such as Go, C and Spring, count only beside another skill in a list or after a phrase like "experience in".
+4. **No recognizable skills means no score** (code `no_skills`). One or two skills are scored with a warning.
+5. **Results go in a new table, `match_reports`, not `job_matches`.** `job_matches` points to `jobs`, which all users share, and pasted text must stay private. `job_matches` remains for ingested postings.
+6. **Every run is a new report**, up to 100 per user, with a message at the limit. Nothing is deleted silently.
+7. **A report can link to an application but never changes it** (ADR-006). Deleting the application clears the link. Deleting the resume deletes its reports.
+8. **Each report stores its full breakdown and a `scoring_version`**, so an old score can still be explained after the rules change.
+
+### Tradeoffs we accept
+- A skill missing from the list is invisible: it isn't counted or shown as missing.
+- Years of experience, seniority, degree and location are ignored.
+- Negation isn't understood: "no Ruby needed" still asks for Ruby.
+- Short postings often repeat too few words to judge keywords, so skills decide more of the score.
+- Two tables hold scores.
+- Old reports aren't re-scored when the rules change, so scores from different versions may not be comparable.
+- `resumes.parsed_skills` stays unused. Scoring reads the full text each time, because a stored copy would go stale whenever the skill list changes.
+
+### Revisit when
+- **Jobs are ingested (Step 8):** the same scorer should fill `job_matches`.
+- **Users report missing or wrong skills often:** extend the list, or add an LLM or embedding step for extraction.
+- **There is outcome data**, such as which applications got interviews: tune the weights with it.
