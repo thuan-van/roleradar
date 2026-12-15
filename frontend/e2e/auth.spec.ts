@@ -1,27 +1,12 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 
 import { E2E_DATABASE_URL } from "./env";
+import { formError, signUp, submit } from "./helpers";
 
-const PASSWORD = "correct horse battery";
 const sql = postgres(E2E_DATABASE_URL, { max: 1 });
 
 test.afterAll(() => sql.end());
-
-// Next.js adds its own empty role="alert" element, so match ours by its position in the form.
-const formError = (page: Page) => page.locator("form").getByRole("alert");
-
-async function submit(page: Page, button: "Sign up" | "Log in", email: string, password = PASSWORD) {
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: button }).click();
-}
-
-async function signUp(page: Page, email: string) {
-  await page.goto("/signup");
-  await submit(page, "Sign up", email);
-  await expect(page).toHaveURL("/dashboard");
-}
 
 test("sign up, confirm identity with the backend, log out, log back in", async ({ page }) => {
   await signUp(page, "Ada@Example.com");

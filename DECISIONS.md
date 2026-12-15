@@ -176,3 +176,37 @@ ADR-001 planned a static shared header for FastAPI. That proves the caller is Ne
 - **An email provider is added:** add verification and password reset, then reconsider account linking.
 - **Scheduled ingestion is built (Step 8):** it runs without a user, so it needs its own service identity.
 - **Another service needs to verify tokens:** switch to asymmetric signing, so only Next.js can create them.
+
+---
+
+## ADR-006: Applications are tracked separately from job matches
+
+**Date:** 2026-12-15 · **Status:** Accepted · **Changes:** the `match_status` values in ADR-003
+
+### Context
+The product has two ideas that are easy to confuse:
+- **Discovery:** how well a posting fits one of your resumes, and whether you want to see it again.
+- **Tracking:** what actually happened after you decided to pursue a role.
+
+`job_matches` has one row per user, job *and resume*, and its status included `applied`. Scoring the same job with a second resume would have created a second, contradictory answer to "did I apply?", and deleting a resume would have erased it.
+
+### Decisions
+1. **`applications` is the only record of the pipeline** (Saved → Applied → OA → Interview → Offer / Rejected). It has no reference to `job_matches` or `resumes`.
+2. **`applied` is removed from `match_status`**, leaving `new | saved | dismissed`. "Saved" on a match means shortlisted in the feed. "Saved" on an application means you plan to apply.
+3. **An application owns its data.** Company, role and URL are copied in. The optional `job_id` becomes null if the posting is deleted.
+4. **Every status change is recorded** in `application_events`, in the same transaction as the change. A move locks its row first, so simultaneous moves can't record a false history.
+5. **Any status can move to any other**, so mistakes are easy to correct.
+6. **Every query filters on the signed-in user's id** in the same statement that reads or writes. The id comes only from `requireUser()`. Someone else's application gives the same 404 as one that doesn't exist.
+7. **No new FastAPI endpoints.** CRUD goes from Next.js to PostgreSQL, as in ADR-001. A backend test fails if any API route answers without a valid user token.
+8. **The applied date is the user's calendar date.** The browser sends its local date, because late evening in the US is already tomorrow in UTC. The server uses the UTC date only if none is sent.
+
+### Tradeoffs we accept
+- Copied job details don't follow later edits to the posting.
+- Corrections appear in the history as ordinary moves.
+- Two tabs editing the same application's details: the last save wins. Status isn't part of that form, so a stale tab can't undo a move.
+- Scoping is enforced in application code, not by PostgreSQL row-level security. Database tests cover it.
+
+### Revisit when
+- **The job feed is built (Step 9):** `job_matches.status` is stored per resume, so a job dismissed for one resume is still "new" for another. Triage probably belongs to the user and job, without the resume.
+- **Boards reach hundreds of cards:** the dashboard loads all of a user's applications at once.
+- **Another service writes to `applications`:** consider row-level security.

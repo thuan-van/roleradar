@@ -14,6 +14,7 @@ pnpm dev                     # http://localhost:3000
 | `pnpm lint` | ESLint |
 | `pnpm typecheck` | `tsc --noEmit` |
 | `pnpm test` | Unit tests (Vitest) |
+| `pnpm test:db` | Query tests against PostgreSQL; needs a `roleradar_test` database |
 | `pnpm build` | Production build |
 | `pnpm test:e2e` | Browser tests (Playwright); needs `pnpm build` and a `roleradar_test` database |
 

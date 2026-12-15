@@ -12,5 +12,5 @@ export default defineConfig({
       "server-only": path("./node_modules/server-only/empty.js"),
     },
   },
-  test: { include: ["src/**/*.test.ts"] },
+  test: { include: ["src/**/*.test.ts"], exclude: ["src/**/*.db.test.ts"] },
 });

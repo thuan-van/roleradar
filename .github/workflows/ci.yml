@@ -158,6 +158,10 @@ jobs:
       - name: Install frontend
         run: pnpm install --frozen-lockfile
 
+      - name: Database tests
+        # User scoping, status history and separation from job matches.
+        run: pnpm test:db
+
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
 
