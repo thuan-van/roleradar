@@ -6,7 +6,7 @@ A job application tracker and resume matcher for new-grad software engineers.
 - **Match** your resume against a job description and get a 0–100 score, the skills you match, the keywords you're missing, and two resume bullet suggestions.
 - **Discover** new SWE and intern roles automatically from the public Greenhouse and Lever job boards of companies you watch.
 
-> **Status:** early development. Step 1 (repo scaffold + FastAPI health check) is done. Auth, the tracker UI, matching and ingestion are not built yet.
+> **Status:** early development. Step 1 is done: the repo scaffold, health checks for both services, a system status page, and CI. The database, auth, tracker UI, matching and ingestion are not built yet.
 
 ## Architecture
 
@@ -30,18 +30,36 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 
 ```
 roleradar/
-├── frontend/   # Next.js App Router + TypeScript + Tailwind (not scaffolded yet)
-├── backend/    # Python 3.11+ FastAPI service
+├── frontend/                 # Next.js 15 App Router + TypeScript + Tailwind (pnpm)
+│   └── src/
+│       ├── app/page.tsx              # system status page
+│       ├── app/api/health/route.ts   # GET /api/health (frontend + backend)
+│       └── lib/health.ts             # shared, server-only health check
+├── backend/                  # Python 3.11+ FastAPI service
 │   ├── app/
-│   │   ├── main.py        # app factory
-│   │   ├── config.py      # settings from environment
-│   │   └── api/health.py  # GET /health
+│   │   ├── main.py           # app factory
+│   │   ├── config.py         # settings from environment
+│   │   └── api/health.py     # GET /health
 │   └── tests/
+├── .github/workflows/ci.yml  # lint + tests for both services
+├── docker-compose.yml        # local PostgreSQL 16
 ├── README.md
 └── DECISIONS.md
 ```
 
-## Running the backend locally
+## Local development
+
+### Database (used from Step 2 onward)
+
+Requires Docker.
+
+```bash
+cp .env.example .env          # optional: override the default credentials
+docker compose up -d db       # postgres:16 on localhost:5432, data kept in the roleradar_pgdata volume
+docker compose ps             # wait until the status shows "healthy"
+```
+
+### Backend
 
 Requires Python 3.11+.
 
@@ -57,7 +75,7 @@ curl http://localhost:8000/health  # {"status":"ok","version":"0.1.0"}
 
 Interactive API docs are served at http://localhost:8000/docs.
 
-### Tests and linting
+Backend tests and linting:
 
 ```bash
 cd backend
@@ -66,9 +84,30 @@ ruff check .
 ruff format --check .
 ```
 
+### Frontend
+
+Requires Node.js 20+ and pnpm (the version is pinned in `frontend/package.json`; with Corepack, `corepack pnpm …` works without a global install).
+
+```bash
+cd frontend
+cp .env.example .env.local    # BACKEND_URL=http://localhost:8000
+pnpm install
+pnpm dev                      # http://localhost:3000 shows system status
+curl http://localhost:3000/api/health   # 200 when both services are up, 503 if the backend is down
+```
+
+Frontend checks: `pnpm lint`, `pnpm typecheck`, `pnpm build`.
+
+## Continuous integration
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request, with two parallel jobs:
+
+- **Backend:** `ruff check`, `ruff format --check`, `pytest` on Python 3.11.
+- **Frontend:** `pnpm lint`, `pnpm typecheck`, `pnpm build` on Node 24.
+
 ## Roadmap
 
-1. ✅ Repo scaffold, FastAPI `/health`, docs
+1. ✅ Repo scaffold, health checks, status page, CI, docs
 2. PostgreSQL schema + Drizzle migrations
 3. Auth (Auth.js: email/password + GitHub)
 4. Application pipeline dashboard
