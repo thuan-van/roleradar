@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { STATUS_LABELS } from "@/lib/applications/status";
 import { applicationIdSchema } from "@/lib/applications/validation";
 import { getApplication } from "@/server/applications";
 import { requireUser } from "@/server/current-user";
+import { listMatchReports } from "@/server/match-reports";
 
 import { LocalTime } from "../../local-time";
+import { ReportList } from "../../match/report-list";
 import { StatusSelect } from "../../status-select";
 import { ApplicationForm } from "../application-form";
 import { DeleteButton } from "./delete-button";
@@ -19,6 +22,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
   // The same 404 for a malformed id, a missing application and someone else's.
   const application = id.success ? await getApplication(user.id, id.data) : null;
   if (!application) notFound();
+  const reports = await listMatchReports(user.id, application.id);
 
   return (
     <main className="mx-auto max-w-2xl px-6 py-10">
@@ -58,6 +62,23 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             },
           }}
         />
+      </section>
+
+      <section className="mt-6 rounded-xl border border-neutral-200 bg-white p-6 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h2 className="font-semibold text-neutral-900">Match reports</h2>
+          <Link
+            href={`/match?application=${application.id}`}
+            className="text-sm text-neutral-600 underline hover:text-neutral-900"
+          >
+            Score my resume
+          </Link>
+        </div>
+        {reports.length === 0 ? (
+          <p className="mt-2 text-sm text-neutral-500">None yet</p>
+        ) : (
+          <ReportList reports={reports} label="Match reports" />
+        )}
       </section>
 
       <section className="mt-6 rounded-xl border border-neutral-200 bg-white p-6 shadow-sm">

@@ -36,7 +36,7 @@ export default async function ResumePage({ params }: { params: Promise<{ id: str
           Extracted text
         </h2>
         <p className="mt-1 mb-4 text-sm text-neutral-500">
-          This is what job matching will read. If something important is missing, try exporting the
+          This is what job matching reads. If something important is missing, try exporting the
           PDF again from your editor.
         </p>
         <pre

@@ -38,6 +38,14 @@ export async function getResume(userId: string, id: string): Promise<Resume | nu
   return resume ?? null;
 }
 
+export async function getActiveResume(userId: string): Promise<Resume | null> {
+  const [resume] = await getDb()
+    .select()
+    .from(resumes)
+    .where(and(eq(resumes.userId, userId), resumes.isActive));
+  return resume ?? null;
+}
+
 export async function countResumes(userId: string): Promise<number> {
   const [row] = await getDb()
     .select({ total: count() })
