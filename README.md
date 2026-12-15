@@ -6,7 +6,7 @@ A job application tracker and resume matcher for new-grad software engineers.
 - **Match** your resume against a job description and get a 0–100 score, the skills you match, the keywords you're missing, and two resume bullet suggestions.
 - **Discover** new SWE and intern roles automatically from the public Greenhouse and Lever job boards of companies you watch.
 
-> **Status:** early development. Steps 1–4 are done: the repo scaffold, CI, the PostgreSQL schema (Drizzle), live health checks, authentication (email/password, optional GitHub), and the application pipeline dashboard. Resume matching and ingestion are not built yet.
+> **Status:** early development. Steps 1–5 are done: the repo scaffold, CI, the PostgreSQL schema (Drizzle), live health checks, authentication (email/password, optional GitHub), the application pipeline dashboard, and resume upload with text extraction. Resume matching and ingestion are not built yet.
 
 ## Architecture
 
@@ -48,7 +48,8 @@ roleradar/
 │   │   ├── config.py         # settings from environment
 │   │   ├── db.py             # SQLAlchemy engine + database health check (no migrations)
 │   │   ├── security.py       # verifies the identity token from Next.js
-│   │   └── api/              # GET /health, GET /api/v1/me
+│   │   ├── resumes/          # PDF text extraction, run in a separate process
+│   │   └── api/              # GET /health, GET /api/v1/me, POST /api/v1/resumes/extract
 │   └── tests/                # unit tests + integration/ (need PostgreSQL)
 ├── .github/workflows/ci.yml  # lint + tests for both services
 ├── docker-compose.yml        # local PostgreSQL 16
@@ -97,7 +98,7 @@ pnpm db:push                  # create/update the tables in your local database
 | `pnpm db:push` | Apply `schema.ts` directly to the database in `DATABASE_URL` (local development) |
 | `pnpm db:studio` | Browse the database in Drizzle Studio |
 
-Tables: `users`, `accounts`, `sessions`, `verification_tokens` (the Auth.js adapter set), plus `resumes`, `jobs`, `job_matches`, `applications` and `application_events` (status history). Tracked applications are deliberately independent of job matches. The reasons behind the design are in [DECISIONS.md](DECISIONS.md) (ADR-003 and ADR-006).
+Tables: `users`, `accounts`, `sessions`, `verification_tokens` (the Auth.js adapter set), plus `resumes`, `jobs`, `job_matches`, `applications` and `application_events` (status history). Tracked applications are deliberately independent of job matches and resumes. Only a resume's extracted text is stored, not the PDF. The reasons behind the design are in [DECISIONS.md](DECISIONS.md) (ADR-003, ADR-006 and ADR-007).
 
 ### 3. Backend
 
@@ -159,7 +160,7 @@ Sign up at `/signup`. Generate each secret with `openssl rand -base64 48`:
 
 ### Database and end-to-end tests
 
-`pnpm test:db` checks the application queries (user scoping, status history) against a real PostgreSQL. Playwright runs the production build of both services. Both use a separate database and **delete everything in it on each run**, so they refuse any name that doesn't end in `_test`.
+`pnpm test:db` checks the application and resume queries (user scoping, status history, the active resume) against a real PostgreSQL. Playwright runs the production build of both services. Both use a separate database and **delete everything in it on each run**, so they refuse any name that doesn't end in `_test`.
 
 ```bash
 createdb roleradar_test                  # once
@@ -175,7 +176,7 @@ pnpm build && pnpm test:e2e              # set E2E_DATABASE_URL if your Postgres
 
 - **Backend:** `ruff check`, `ruff format --check`, then `pytest` on Python 3.11, against a `postgres:16` service container. The committed migrations in `frontend/drizzle/` are applied to that container first, which proves they run on a real database.
 - **Frontend:** `pnpm lint`, `pnpm typecheck`, `pnpm test`, a **schema drift check** (`pnpm db:generate` must produce no new files), then `pnpm build` on Node 24. The build needs no database or secrets.
-- **End-to-end:** the database tests, then Playwright against both real servers and a `postgres:16` container: sign-up and login, identity confirmed by FastAPI, the application pipeline, and one user being unable to open another's application.
+- **End-to-end:** the database tests, then Playwright against both real servers and a `postgres:16` container: sign-up and login, identity confirmed by FastAPI, the application pipeline, resume uploads (including unusable files), and one user being unable to open another's data.
 
 ## Roadmap
 
@@ -183,8 +184,8 @@ pnpm build && pnpm test:e2e              # set E2E_DATABASE_URL if your Postgres
 2. ✅ PostgreSQL schema (Drizzle), live database health checks
 3. ✅ Auth (Auth.js: email/password + GitHub)
 4. ✅ Application pipeline dashboard
-5. Matching core (deterministic scorer)
-6. `/api/v1/match` endpoints (text + PDF), LLM-written bullet suggestions with template fallback
+5. ✅ Resume upload, text extraction and management
+6. Matching core (deterministic scorer) and `/api/v1/match` endpoint, LLM-written bullet suggestions with template fallback
 7. Match UI
 8. Greenhouse / Lever ingestion
 9. Jobs feed, watched companies, scheduled ingestion

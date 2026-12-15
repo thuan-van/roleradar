@@ -210,3 +210,36 @@ The product has two ideas that are easy to confuse:
 - **The job feed is built (Step 9):** `job_matches.status` is stored per resume, so a job dismissed for one resume is still "new" for another. Triage probably belongs to the user and job, without the resume.
 - **Boards reach hundreds of cards:** the dashboard loads all of a user's applications at once.
 - **Another service writes to `applications`:** consider row-level security.
+
+---
+
+## ADR-007: Resumes: FastAPI extracts text in a separate process, and only the text is stored
+
+**Date:** 2026-12-15 · **Status:** Accepted
+
+### Context
+Job matching needs the text of a user's resume, and resumes arrive as PDFs. PDFs from users are untrusted input: they can be corrupted, password-protected, scanned images with no text, or built to hang a parser or exhaust its memory.
+
+### Decisions
+1. **FastAPI extracts the text; Next.js stores it.** `POST /api/v1/resumes/extract` takes the PDF as the raw request body and returns text. It saves nothing, so user data still has one writer, as in ADR-001.
+2. **Each PDF is parsed in its own process**, with a 10-second limit, a memory limit on Linux, no access to our secrets, and at most 4 running at once. Python can't stop a running thread, but a process can be killed without affecting the server.
+3. **`pypdf` is the parser.** It is pure Python, so a malformed file raises an error instead of crashing native code.
+4. **Only the extracted text is stored, not the PDF.** Matching needs nothing else, and it means no file storage and less personal data.
+5. **Every rejection has a code** (`too_large`, `not_pdf`, `unreadable`, `password_protected`, `no_text`, `too_long`). The frontend turns it into a message, and a test checks that both sides list the same codes. Contents decide whether a file is a PDF, not its name or declared type.
+6. **A user with any resumes has exactly one active.** The first upload becomes active, and deleting the active one promotes the newest remaining.
+   - A partial unique index makes two active resumes impossible.
+   - Changes lock the user's row, so simultaneous requests can't break the rule.
+7. **Limits:** 4 MB, 20 pages, 50,000 characters, 10 resumes per user. 4 MB fits under Vercel's 4.5 MB request limit.
+8. **Resumes and applications stay unconnected** (ADR-006). Deleting a resume removes its own match scores and nothing else.
+
+### Tradeoffs we accept
+- Users can't download the PDF they uploaded, and improving the parser later won't improve resumes already stored.
+- Starting a process adds a fraction of a second to each upload.
+- Scanned resumes are rejected instead of read with OCR.
+- Complex layouts, such as multiple columns, can come out in an odd order. The extracted text is shown to the user so they can spot this.
+- `parsed_skills` stays empty until the skills list exists (Step 6).
+
+### Revisit when
+- **Before a public deployment:** rate-limit uploads, along with login (ADR-005).
+- **Users want their original file back, or we change parsers:** store the PDF in object storage.
+- **Scanned resumes turn out to be common:** add OCR.
