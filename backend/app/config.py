@@ -1,4 +1,5 @@
 from functools import lru_cache
+from urllib.parse import urlsplit
 
 from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -25,6 +26,8 @@ class Settings(BaseSettings):
     anthropic_model: str = DEFAULT_ANTHROPIC_MODEL
     # Only for tests, which point it at a fake server.
     anthropic_base_url: str | None = None
+    # Only for tests. Replaces the Greenhouse and Lever hosts, and may only point at this machine.
+    job_boards_base_url: str | None = None
 
     @field_validator("database_url", mode="before")
     @classmethod
@@ -50,10 +53,22 @@ class Settings(BaseSettings):
             raise ValueError(f"must be at least {MIN_JWT_SECRET_LENGTH} characters")
         return value
 
-    @field_validator("anthropic_api_key", "anthropic_base_url", mode="before")
+    @field_validator(
+        "anthropic_api_key", "anthropic_base_url", "job_boards_base_url", mode="before"
+    )
     @classmethod
     def blank_is_unset(cls, value: object) -> object:
         return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("job_boards_base_url")
+    @classmethod
+    def only_this_machine(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        parts = urlsplit(value)
+        if parts.scheme != "http" or parts.hostname != "localhost" or parts.username:
+            raise ValueError("must be an http://localhost URL")
+        return value.rstrip("/")
 
     @field_validator("anthropic_model", mode="before")
     @classmethod
