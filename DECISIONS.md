@@ -280,3 +280,38 @@ Users want to know how well their resume fits a job, and why. A score is only us
 - **Jobs are ingested (Step 8):** the same scorer should fill `job_matches`.
 - **Users report missing or wrong skills often:** extend the list, or add an LLM or embedding step for extraction.
 - **There is outcome data**, such as which applications got interviews: tune the weights with it.
+
+---
+
+## ADR-009: Bullet suggestions: the LLM writes, code checks every claim
+
+**Date:** 2026-12-15 · **Status:** Accepted · Replaces the "exactly 2 suggestions" example in ADR-001
+
+### Context
+A match report shows which skills a user has and lacks, but not how to present them better. An LLM is good at rewording bullets, but it also invents things: a metric, a tool, a leadership role. On a resume that's a lie the user has to defend in an interview. A prompt can ask the model not to invent, but can't guarantee it. The resume and the job posting are also untrusted text that may contain instructions, and every call costs money.
+
+### Decisions
+1. **Suggestions only reword bullets already in the resume.** The model must quote the passage it rewrites. Code drops the suggestion if the quote isn't in the resume, or if the rewrite adds a skill, number, name, type of claim (such as "led" or "reduced") or job keyword that the quoted passage doesn't have. It compares with that passage, not the whole resume, so a fact can't move from one project to another.
+2. **Show up to 3, and possibly none.** The model writes up to 5. If none pass, the page says so. A fixed number, as in ADR-001, would push us to show weak ones.
+3. **The job description isn't sent.** The model gets the job title and the report's skills and keywords, with the resume, as escaped JSON marked as data. It has no tools. An injected instruction can at most change some wording, which must still pass the checks. Emails, phone numbers and links are removed first.
+4. **Claude through the official SDK, called by FastAPI.** The default model is `claude-sonnet-4-6`, and `ANTHROPIC_MODEL` changes it. Replies use structured output and are validated again with Pydantic. There is one retry and a 45-second deadline. Only FastAPI has the API key.
+5. **Two limits.** Next.js allows 10 generations per user in any 24 hours, counted in PostgreSQL (`llm_requests`) under a per-user lock. FastAPI also limits bursts in memory: 3 a minute and one at a time per user, 8 at a time overall. `llm_requests` doesn't point to reports, so deleting a report doesn't give a use back.
+6. **Only attempts that can't have cost anything are free**, such as a rejected key or a busy provider. Timeouts, refusals and unusable replies count, because they may have been billed.
+7. **One saved set per report, in `bullet_suggestions`.** Viewing it again costs nothing. A new set replaces it only on success. `match_reports`, the score and the resume are never changed. Each set stores its model and `prompt_version`.
+8. **No template fallback.** Without a key or a working provider, the page says suggestions aren't available and everything else works. Fill-in-the-blank bullets ("improved X by Y%") would invite made-up numbers.
+9. **Tests never call Anthropic.** They run the real SDK against a small fake server, so CI needs no key.
+
+### Tradeoffs we accept
+- The checks compare words, not meaning. "Helped build" can become "built". The page shows the original beside each suggestion and asks the user to check it.
+- Strict checks also drop some honest suggestions, and the user still spends one of their 10.
+- Skills missing from the skill list are caught only if they look like names, for example with a capital letter.
+- Names, employers and schools in the resume are sent to Anthropic. The page says the resume text is sent.
+- Without the job description, suggestions can't follow the posting's own phrasing.
+- The burst limit resets on restart and applies to each FastAPI process separately. The daily limit doesn't have this problem.
+- The quality of real suggestions hasn't been measured yet. Tests prove the checks and error handling, not the writing.
+
+### Revisit when
+- **An API key is available:** read real suggestions for several varied resumes, count how many the checks drop, then tune the prompt and compare models.
+- **Exaggerated wording gets through often:** add a second model call that judges meaning, after the code checks.
+- **FastAPI runs as several processes:** move the burst limit to shared storage.
+- **Costs grow:** use the token counts in `llm_requests` to choose a cheaper model or change the limit.
