@@ -4,9 +4,9 @@ A job application tracker and resume matcher for new-grad software engineers.
 
 - **Track** every application through a pipeline: Saved → Applied → OA → Interview → Offer / Rejected.
 - **Match** your resume against a job description and get a 0–100 score and the reasons for it: skills you match, skills you're missing, keywords and role fit. Then get AI suggestions for rewording bullets you already have.
-- **Discover** new SWE and intern roles automatically from the public Greenhouse and Lever job boards of companies you watch.
+- **Discover** roles from the public Greenhouse and Lever job boards of companies you follow, then save or score one in a click.
 
-> **Status:** early development. Steps 1–7 are done: the repo scaffold, CI, the PostgreSQL schema (Drizzle), live health checks, authentication (email/password, optional GitHub), the application pipeline dashboard, resume upload with text extraction, resume matching, and AI bullet suggestions. Job-board ingestion is not built yet.
+> **Status:** early development. Steps 1–8 are done: the repo scaffold, CI, the PostgreSQL schema (Drizzle), live health checks, authentication (email/password, optional GitHub), the application pipeline dashboard, resume upload with text extraction, resume matching, AI bullet suggestions, and job board syncing. Boards are synced by hand: scheduled syncing is not built yet.
 
 ## Architecture
 
@@ -14,16 +14,16 @@ A job application tracker and resume matcher for new-grad software engineers.
 flowchart LR
     B[Browser] -->|HTTPS| N[Next.js app<br/>UI, auth, application CRUD]
     N -->|Drizzle ORM| P[(PostgreSQL)]
-    N -->|server-to-server<br/>signed 60s user token| F[FastAPI service<br/>matching, suggestions, ingestion]
-    F -->|SQLAlchemy Core| P
+    N -->|server-to-server<br/>signed 60s user token| F[FastAPI service<br/>matching, suggestions, job boards]
+    F -->|health check only| P
     F -->|public JSON APIs| G[Greenhouse / Lever<br/>job boards]
     F -->|bullet suggestions| A[Anthropic API]
 ```
 
 - The browser only ever talks to **Next.js**.
 - Next.js reads and writes **PostgreSQL** directly for normal tracker operations, always scoped to the signed-in user.
-- Next.js calls **FastAPI** from the server for the heavier jobs: reading PDFs, resume matching, bullet suggestions and job-board ingestion. FastAPI isn't exposed publicly. Each `/api/v1` request must carry a token, signed by Next.js and valid for 60 seconds, that names the signed-in user.
-- The database schema and migrations are owned by Next.js (Drizzle). FastAPI uses the tables but never changes them.
+- Next.js calls **FastAPI** from the server for the heavier jobs: reading PDFs, resume matching, bullet suggestions and downloading job boards. FastAPI isn't exposed publicly. Each `/api/v1` request must carry a token, signed by Next.js and valid for 60 seconds, that names the signed-in user.
+- The database schema and migrations are owned by Next.js (Drizzle). FastAPI returns its results and Next.js saves them.
 
 The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 
@@ -51,9 +51,11 @@ roleradar/
 │   │   ├── security.py       # verifies the identity token from Next.js
 │   │   ├── resumes/          # PDF text extraction, run in a separate process
 │   │   ├── matching/         # skill list, skill extraction, scoring (no LLM)
+│   │   ├── boards/           # downloads Greenhouse and Lever boards, cleans postings
 │   │   ├── suggestions/      # Claude call, prompt, and the checks on every suggestion
 │   │   └── api/              # GET /health and, under /api/v1: GET /me, POST /resumes/extract,
-│   │                         #   POST /match, POST /suggestions, GET /suggestions/status
+│   │                         #   POST /match, POST /suggestions, GET /suggestions/status,
+│   │                         #   POST /boards/fetch
 │   └── tests/                # unit tests + integration/ (need PostgreSQL)
 ├── .github/workflows/ci.yml  # lint + tests for both services
 ├── docker-compose.yml        # local PostgreSQL 16
@@ -102,7 +104,7 @@ pnpm db:push                  # create/update the tables in your local database
 | `pnpm db:push` | Apply `schema.ts` directly to the database in `DATABASE_URL` (local development) |
 | `pnpm db:studio` | Browse the database in Drizzle Studio |
 
-Tables: `users`, `accounts`, `sessions`, `verification_tokens` (the Auth.js adapter set), plus `resumes`, `jobs`, `job_matches`, `applications`, `application_events` (status history), `match_reports` (scores against pasted job descriptions), `bullet_suggestions` (the saved suggestions for a report) and `llm_requests` (counts AI generations for the daily limit). Tracked applications are deliberately independent of job matches and resumes. Only a resume's extracted text is stored, not the PDF. The reasons behind the design are in [DECISIONS.md](DECISIONS.md) (ADR-003, ADR-006, ADR-007, ADR-008 and ADR-009).
+Tables: `users`, `accounts`, `sessions`, `verification_tokens` (the Auth.js adapter set), plus `resumes`, `job_boards` and `jobs` (postings, shared by all users), `tracked_boards` (who follows which board), `job_matches` (unused until Step 9), `applications`, `application_events` (status history), `match_reports` (scores against pasted job descriptions), `bullet_suggestions` (the saved suggestions for a report) and `llm_requests` (counts AI generations for the daily limit). Tracked applications are deliberately independent of job matches and resumes. Only a resume's extracted text is stored, not the PDF. The reasons behind the design are in [DECISIONS.md](DECISIONS.md) (ADR-003, ADR-006, ADR-007, ADR-008, ADR-009 and ADR-010).
 
 ### 3. Backend
 
@@ -191,9 +193,20 @@ To turn it on, create a key in the [Claude Console](https://platform.claude.com/
 
 The checks are in [`backend/app/suggestions/grounding.py`](backend/app/suggestions/grounding.py). When you change the prompt, bump `PROMPT_VERSION` in `prompt.py`.
 
+### Job boards
+
+Follow companies at `/jobs/boards`: pick one of 15 popular ones, or paste a careers link such as `https://jobs.lever.co/company`. Their postings appear at `/jobs`, where you can search, filter, save one to your applications or score your resume against it. No API key is needed.
+
+- **Syncing is manual.** A board can be synced every 15 minutes, whoever asks. Postings that have left the board are marked closed, not deleted. A failed sync changes no postings.
+- **Postings are shared, what you do with them is private.** Each board is stored once, and you see only the boards you follow. When a board's last follower removes it, its postings are deleted, except any saved to an application.
+- **Only two hosts are ever contacted:** `boards-api.greenhouse.io` and `api.lever.co`. A pasted link is used only to read the company's name from it.
+- **Limits:** 20 boards per user, 100 across the app, and 2,000 postings per board. These are in [`result.ts`](frontend/src/lib/boards/result.ts) and [`normalize.py`](backend/app/boards/normalize.py).
+
+The popular companies are listed in [`presets.ts`](frontend/src/lib/boards/presets.ts). If one changes provider, adding it says the board wasn't found.
+
 ### Database and end-to-end tests
 
-`pnpm test:db` checks the application, resume, match report and suggestion queries (user scoping, status history, the active resume, limits) against a real PostgreSQL. Playwright runs the production build of both services, with a small fake server in place of Anthropic, so no test needs an API key or costs anything. Both use a separate database and **delete everything in it on each run**, so they refuse any name that doesn't end in `_test`.
+`pnpm test:db` checks the application, resume, match report, suggestion and job board queries (user scoping, status history, the active resume, syncing, limits) against a real PostgreSQL. Playwright runs the production build of both services, with small fake servers in place of Anthropic, Greenhouse and Lever, so no test needs an API key, costs anything or uses the network. Both use a separate database and **delete everything in it on each run**, so they refuse any name that doesn't end in `_test`.
 
 ```bash
 createdb roleradar_test                  # once
@@ -209,7 +222,7 @@ pnpm build && pnpm test:e2e              # set E2E_DATABASE_URL if your Postgres
 
 - **Backend:** `ruff check`, `ruff format --check`, then `pytest` on Python 3.11, against a `postgres:16` service container. The committed migrations in `frontend/drizzle/` are applied to that container first, which proves they run on a real database.
 - **Frontend:** `pnpm lint`, `pnpm typecheck`, `pnpm test`, a **schema drift check** (`pnpm db:generate` must produce no new files), then `pnpm build` on Node 24. The build needs no database or secrets.
-- **End-to-end:** the database tests, then Playwright against both real servers and a `postgres:16` container: sign-up and login, identity confirmed by FastAPI, the application pipeline, resume uploads (including unusable files), resume matching, bullet suggestions (against the fake Anthropic server), and one user being unable to open another's data.
+- **End-to-end:** the database tests, then Playwright against both real servers and a `postgres:16` container: sign-up and login, identity confirmed by FastAPI, the application pipeline, resume uploads (including unusable files), resume matching, bullet suggestions and job boards (against the fake servers), and one user being unable to open another's data.
 
 ## Roadmap
 
@@ -220,6 +233,6 @@ pnpm build && pnpm test:e2e              # set E2E_DATABASE_URL if your Postgres
 5. ✅ Resume upload, text extraction and management
 6. ✅ Resume matching: deterministic scorer, `/api/v1/match` and match reports
 7. ✅ AI bullet suggestions, checked against the resume
-8. Greenhouse / Lever ingestion
-9. Jobs feed, watched companies, scheduled ingestion
+8. ✅ Greenhouse / Lever job boards: follow, sync, browse, save and score
+9. Scheduled syncing, automatic feed scoring
 10. CI hardening, seed data, deployment

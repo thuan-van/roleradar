@@ -315,3 +315,42 @@ A match report shows which skills a user has and lacks, but not how to present t
 - **Exaggerated wording gets through often:** add a second model call that judges meaning, after the code checks.
 - **FastAPI runs as several processes:** move the burst limit to shared storage.
 - **Costs grow:** use the token counts in `llm_requests` to choose a cheaper model or change the limit.
+
+---
+
+## ADR-010: Job boards: postings are shared, following is private, and syncing is manual
+
+**Date:** 2026-12-15 · **Status:** Accepted · **Changes:** FastAPI writing jobs (ADR-001), and filling `job_matches` in Step 8 (ADR-008)
+
+### Context
+Users want to follow companies and see their postings. ADR-002 chose the Greenhouse and Lever public APIs. On the day this was built, 15 popular boards held 4,628 postings with 27 MB of descriptions, and our free Neon database holds 0.5 GB. Users also paste links, and fetching an address a user supplies could let them reach our internal network (SSRF).
+
+### Decisions
+1. **Postings are shared; `tracked_boards` says who follows what.** A copy per user would fill the database with about 20 users. The text is public and comes only from the official APIs, so users can't alter it. Every posting query joins `tracked_boards` on the user's id, and a posting from another board gives a 404.
+2. **No user input becomes a URL.** A pasted link is only read for its provider and board name, on exact hosts. FastAPI takes `{source, token}`, checks the token again, and builds the address from a constant host. Redirects and proxy settings are off. Posting links are stored but never fetched.
+3. **FastAPI downloads and cleans; Next.js saves**, as in ADR-007 and ADR-008. The tables stay defined in one place.
+4. **Descriptions are stored as plain text**, cut to the 20,000 characters the matcher accepts. No HTML from a board is ever rendered.
+5. **A sync is all or nothing.** The download happens outside any transaction, and the save inside one. Only changed rows are written. Postings no longer listed get a `closed_at`, which is cleared if they return.
+6. **Doubt never closes a posting.** Any error, even "not found", leaves postings alone. If some postings in a reply can't be read, the rest are saved but none are closed.
+7. **Limits:** 20 boards per user, 100 in all, 2,000 postings and 30 MB per board, 25 seconds per download. A board can be synced every 15 minutes, shared by all users and enforced in PostgreSQL. FastAPI also allows each user 10 downloads a minute, one at a time.
+8. **Pausing stops syncing and keeps postings visible. Removing hides them.** When the last follower leaves, postings are deleted unless an application or match points to them.
+9. **Scoring a posting creates an ordinary match report** with its own copy of the description, so breakdowns and suggestions work unchanged. `job_matches` stays empty until postings are scored automatically.
+10. **Tests never contact Greenhouse or Lever.** They use mocked replies and a small fake server. The setting that points FastAPI at it accepts only `http://localhost`.
+
+### Tradeoffs we accept
+- One user's sync updates the board for everyone who follows it.
+- Each sync passes the whole board between the services, up to about 7 MB for the largest seen.
+- Lever doesn't give a company name, so boards outside the popular list show a tidied version of their token.
+- A popular company that changes provider stays in the list until someone removes it. CI can't notice, because it has no network.
+- Closed postings are kept while anyone follows the board.
+- Search covers title, company, department and location, not descriptions.
+- Companies on the providers' EU sites aren't supported.
+
+### Measured
+The 15 popular boards take 21 MB in PostgreSQL, indexes included. At that average, 100 boards would take about 140 MB. Each took under 4 seconds to add.
+
+### Revisit when
+- **Syncing is scheduled (Step 9):** it runs without a user, so it needs its own service identity (ADR-005), and a rule for deleting old closed postings.
+- **Postings are scored automatically (Step 9):** fill `job_matches`, and reconsider keeping triage per resume (ADR-006).
+- **The 100-board limit is reached:** pay for storage, or store only the roles users look for.
+- **FastAPI runs as several processes:** its per-user limit is in memory, as in ADR-009.
