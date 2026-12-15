@@ -15,6 +15,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <Link href="/dashboard" className="text-neutral-600 hover:text-neutral-900">
               Dashboard
             </Link>
+            <Link href="/jobs" className="text-neutral-600 hover:text-neutral-900">
+              Jobs
+            </Link>
             <Link href="/resumes" className="text-neutral-600 hover:text-neutral-900">
               Resumes
             </Link>

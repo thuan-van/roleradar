@@ -12,7 +12,7 @@ import type { ApplicationDetails, NewApplicationInput } from "@/lib/applications
  * application and someone else's are indistinguishable to the caller (null / false).
  */
 
-const { applications, applicationEvents } = schema;
+const { applications, applicationEvents, jobs, trackedBoards } = schema;
 
 const owned = (userId: string, id: string) =>
   and(eq(applications.id, id), eq(applications.userId, userId));
@@ -68,6 +68,46 @@ export async function createApplication(
       .insert(applicationEvents)
       .values({ applicationId: created.id, fromStatus: null, toStatus: input.status });
     return created.id;
+  });
+}
+
+/**
+ * Adds a posting to the pipeline as "saved", copying its details. Returns the application's id,
+ * which is the existing one if it was already saved. Null if the user doesn't follow its board.
+ */
+export async function saveJobAsApplication(userId: string, jobId: string): Promise<string | null> {
+  return getDb().transaction(async (tx) => {
+    // "key share" stops the posting from being deleted before the application is saved.
+    const [job] = await tx
+      .select({ company: jobs.company, roleTitle: jobs.title, jobUrl: jobs.url })
+      .from(jobs)
+      .innerJoin(
+        trackedBoards,
+        and(eq(trackedBoards.boardId, jobs.boardId), eq(trackedBoards.userId, userId)),
+      )
+      .where(eq(jobs.id, jobId))
+      .for("key share", { of: jobs });
+    if (!job) return null;
+
+    const [created] = await tx
+      .insert(applications)
+      .values({ ...job, userId, jobId, status: "saved" })
+      .onConflictDoNothing({
+        target: [applications.userId, applications.jobId],
+        where: sql`${applications.jobId} IS NOT NULL`,
+      })
+      .returning({ id: applications.id });
+    if (created) {
+      await tx
+        .insert(applicationEvents)
+        .values({ applicationId: created.id, fromStatus: null, toStatus: "saved" });
+      return created.id;
+    }
+    const [existing] = await tx
+      .select({ id: applications.id })
+      .from(applications)
+      .where(and(eq(applications.userId, userId), eq(applications.jobId, jobId)));
+    return existing?.id ?? null;
   });
 }
 

@@ -1,0 +1,93 @@
+"use client";
+
+import { useState, useTransition } from "react";
+
+import {
+  type BoardActionResult,
+  pauseBoardAction,
+  removeBoardAction,
+  syncBoardAction,
+} from "@/server/board-actions";
+
+import { LocalTime } from "../../local-time";
+
+const BUTTON = "text-sm text-neutral-600 underline hover:text-neutral-900 disabled:opacity-50";
+
+export function BoardActions({
+  id,
+  company,
+  isPaused,
+}: {
+  id: string;
+  company: string;
+  isPaused: boolean;
+}) {
+  const [pending, startTransition] = useTransition();
+  const [result, setResult] = useState<BoardActionResult>({});
+
+  function run(action: () => Promise<BoardActionResult>) {
+    setResult({});
+    startTransition(async () => {
+      try {
+        setResult(await action());
+      } catch {
+        // The request itself failed, for example because the browser is offline.
+        setResult({ error: "The request didn't go through. Please try again." });
+      }
+    });
+  }
+
+  function remove() {
+    const question = `Stop following ${company}? Jobs you saved to your applications are kept.`;
+    if (window.confirm(question)) run(() => removeBoardAction(id));
+  }
+
+  return (
+    <div className="max-w-72">
+      <div className="flex gap-4">
+        <button
+          type="button"
+          onClick={() => run(() => syncBoardAction(id))}
+          disabled={pending || isPaused}
+          aria-label={`Sync ${company}`}
+          className={BUTTON}
+        >
+          Sync
+        </button>
+        <button
+          type="button"
+          onClick={() => run(() => pauseBoardAction(id, !isPaused))}
+          disabled={pending}
+          aria-label={`${isPaused ? "Resume" : "Pause"} ${company}`}
+          className={BUTTON}
+        >
+          {isPaused ? "Resume" : "Pause"}
+        </button>
+        <button
+          type="button"
+          onClick={remove}
+          disabled={pending}
+          aria-label={`Remove ${company}`}
+          className={BUTTON}
+        >
+          Remove
+        </button>
+      </div>
+      <div aria-live="polite" className="mt-1 text-sm">
+        {pending && <p className="text-neutral-600">Working…</p>}
+        {!pending && result.message && <p className="text-emerald-700">{result.message}</p>}
+        {!pending && result.error && (
+          <p className="text-red-700">
+            {result.error}
+            {result.retryAt && (
+              <>
+                {" "}
+                Try again after <LocalTime iso={result.retryAt} />.
+              </>
+            )}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}

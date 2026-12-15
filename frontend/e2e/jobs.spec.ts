@@ -1,0 +1,149 @@
+import { expect, type Page, test } from "@playwright/test";
+import postgres from "postgres";
+
+import { E2E_DATABASE_URL } from "./env";
+import { printPdf, signUp, upload } from "./helpers";
+
+const BOARDS = "http://localhost:8400";
+
+const setMode = (page: Page, mode: "normal" | "changed" | "limited" | "broken") =>
+  page.request.post(`${BOARDS}/mode/${mode}`);
+const postings = (page: Page) => page.getByRole("list", { name: "Postings" }).getByRole("listitem");
+const followed = (page: Page) =>
+  page.getByRole("list", { name: "Followed companies" }).getByRole("listitem");
+
+/** Ends every board's 15-minute wait. */
+async function endWait() {
+  const sql = postgres(E2E_DATABASE_URL, { max: 1 });
+  await sql`UPDATE job_boards SET next_sync_at = now()`;
+  await sql.end();
+}
+
+async function follow(page: Page, company: string) {
+  await page.goto("/jobs/boards");
+  await page.getByRole("button", { name: `Follow ${company}` }).click();
+  await expect(page.getByText(`Added ${company}.`)).toBeVisible();
+}
+
+test.beforeEach(async ({ page }) => {
+  await setMode(page, "normal");
+  await endWait();
+});
+
+test("follow companies, filter postings, save one and score it", async ({ page, browser }) => {
+  await signUp(page, "jobs@example.com");
+  await page.goto("/resumes");
+  await upload(page, "cv.pdf", await printPdf(browser, "<p>Python and PostgreSQL developer</p>"));
+  await expect(page.getByRole("status")).toHaveText("Resume uploaded");
+
+  await page.getByRole("link", { name: "Jobs", exact: true }).click();
+  await page.getByRole("link", { name: "Follow a company" }).click();
+  await page.getByRole("button", { name: "Follow Stripe" }).click();
+  await expect(page.getByText("Added Stripe.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stripe, following" })).toBeDisabled();
+  await page
+    .getByLabel("Careers page link or board name")
+    .fill("https://jobs.lever.co/palantir/some-posting");
+  await page.getByRole("button", { name: "Follow", exact: true }).click();
+  await expect(page.getByText("Added Palantir.")).toBeVisible();
+  await expect(followed(page)).toHaveCount(2);
+
+  await page.goto("/jobs");
+  await expect(postings(page)).toHaveCount(3);
+  await page.getByLabel("Source").selectOption("Lever");
+  await page.getByRole("button", { name: "Search" }).click();
+  await expect(postings(page)).toHaveCount(1);
+  await expect(postings(page)).toContainText("Forward Deployed Engineer Intern");
+  await page.getByRole("link", { name: "Clear" }).click();
+  await expect(postings(page)).toHaveCount(3);
+  await page.getByLabel("Search").fill("engineer york");
+  await page.getByRole("button", { name: "Search" }).click();
+  await expect(postings(page)).toHaveCount(1);
+
+  // The description is text. Its script was removed, and none of it ran.
+  await page.getByRole("link", { name: "Software Engineer, New Grad", exact: true }).click();
+  await expect(page.getByText("• PostgreSQL & Kubernetes")).toBeVisible();
+  await expect(page.getByText("hacked")).toHaveCount(0);
+  expect(await page.evaluate(() => "hacked" in window)).toBe(false);
+
+  await page.getByRole("button", { name: "Save: Software Engineer, New Grad" }).click();
+  await expect(page.getByRole("link", { name: /^View application/ })).toBeVisible();
+  await page.getByRole("button", { name: "Score my resume: Software Engineer, New Grad" }).click();
+  await page.waitForURL(/\/match\/[0-9a-f-]{36}$/);
+  await expect(page.getByLabel("Match score")).toBeVisible();
+  await page.getByRole("link", { name: "Software Engineer, New Grad at Stripe" }).click();
+  await expect(page.getByText("Added as Saved")).toBeVisible();
+  await page.goto("/dashboard");
+  await expect(page.getByRole("link", { name: "Software Engineer, New Grad" })).toHaveCount(1);
+});
+
+test("syncing closes removed postings, and failures change nothing", async ({ page }) => {
+  await signUp(page, "sync@example.com");
+  await follow(page, "Stripe");
+  const sync = page.getByRole("button", { name: "Sync Stripe" });
+  await sync.click();
+  await expect(page.getByText("This board was synced recently.")).toBeVisible();
+
+  await setMode(page, "broken");
+  await endWait();
+  await sync.click();
+  await expect(page.getByText("Last sync failed.")).toContainText("couldn't read");
+  await expect(followed(page)).toContainText("2 open");
+
+  await setMode(page, "limited");
+  await endWait();
+  await sync.click();
+  await expect(page.getByText("Last sync failed.")).toContainText("limiting requests");
+  await expect(followed(page)).toContainText("2 open");
+
+  await setMode(page, "changed");
+  await endWait();
+  await sync.click();
+  await expect(page.getByText("Synced Stripe: 1 open postings.")).toBeVisible();
+  await expect(page.getByText("Last sync failed.")).toHaveCount(0);
+  await page.goto("/jobs?status=closed");
+  await expect(postings(page)).toHaveCount(1);
+  await expect(postings(page)).toContainText("Software Engineer, New Grad");
+
+  await page.goto("/jobs/boards");
+  await page.getByRole("button", { name: "Pause Stripe" }).click();
+  await expect(followed(page)).toContainText("Paused");
+  await expect(sync).toBeDisabled();
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Remove Stripe" }).click();
+  await expect(page.getByText("None yet")).toBeVisible();
+});
+
+test("bad boards are refused with a reason", async ({ page }) => {
+  await signUp(page, "bad-board@example.com");
+  await page.goto("/jobs/boards");
+  const board = page.getByLabel("Careers page link or board name");
+  const add = page.getByRole("button", { name: "Follow", exact: true });
+
+  await board.fill("https://boards.greenhouse.io.evil.com/stripe");
+  await add.click();
+  await expect(page.getByText("That isn't a Greenhouse or Lever board link.")).toBeVisible();
+  await board.fill("no-such-company");
+  await add.click();
+  await expect(page.getByText("Board not found.")).toBeVisible();
+  // The name is kept, so a typo can be fixed.
+  await expect(board).toHaveValue("no-such-company");
+  await expect(page.getByText("None yet")).toBeVisible();
+});
+
+test("another user can't open a posting from a board they don't follow", async ({
+  page,
+  browser,
+}) => {
+  await signUp(page, "jobs-owner@example.com");
+  await follow(page, "Stripe");
+  await page.goto("/jobs");
+  await page.getByRole("link", { name: "Product Designer", exact: true }).click();
+  await page.waitForURL(/\/jobs\/[0-9a-f-]{36}$/);
+
+  const other = await (await browser.newContext()).newPage();
+  await signUp(other, "jobs-intruder@example.com");
+  expect((await other.goto(page.url()))!.status()).toBe(404);
+  await other.goto("/jobs");
+  await expect(other.getByText("Follow a company")).toBeVisible();
+});

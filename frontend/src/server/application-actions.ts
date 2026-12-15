@@ -13,6 +13,7 @@ import {
   createApplication,
   deleteApplication,
   moveApplication,
+  saveJobAsApplication,
   updateApplication,
 } from "@/server/applications";
 import { requireUser } from "@/server/current-user";
@@ -30,6 +31,7 @@ export type ActionResult = { error?: string };
 
 const UNEXPECTED = "Something went wrong. Please try again.";
 const NOT_FOUND = "This application no longer exists.";
+const POSTING_NOT_FOUND = "This posting is no longer available.";
 
 function readValues(formData: FormData): ApplicationFormValues {
   const text = (name: string) => {
@@ -64,6 +66,25 @@ export async function createApplicationAction(
   }
   revalidatePath("/dashboard");
   redirect("/dashboard");
+}
+
+/** Adds an ingested posting to the pipeline. Doing it twice returns the same application. */
+export async function saveJobAction(jobId: string): Promise<{ id: string } | { error: string }> {
+  const user = await requireUser();
+  const parsed = applicationIdSchema.safeParse(jobId);
+  if (!parsed.success) return { error: POSTING_NOT_FOUND };
+
+  let id: string | null;
+  try {
+    id = await saveJobAsApplication(user.id, parsed.data);
+  } catch (error) {
+    logFailure("Saving a posting", error);
+    return { error: UNEXPECTED };
+  }
+  if (!id) return { error: POSTING_NOT_FOUND };
+  revalidatePath("/dashboard");
+  revalidatePath("/jobs", "layout");
+  return { id };
 }
 
 export async function updateApplicationAction(

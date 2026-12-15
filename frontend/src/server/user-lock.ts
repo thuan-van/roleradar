@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 
 import { getDb, schema } from "@/db";
 
-type Transaction = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
+export type Transaction = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 
 /**
  * Runs `change` while holding a lock on the user's row, so that user's simultaneous requests

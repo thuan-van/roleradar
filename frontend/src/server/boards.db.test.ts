@@ -1,0 +1,316 @@
+/** Runs against a real PostgreSQL (`pnpm test:db`), which is wiped first. */
+import { eq, sql } from "drizzle-orm";
+import { beforeEach, expect, test } from "vitest";
+
+import { getDb, schema } from "@/db";
+import type { BoardRef } from "@/lib/boards/input";
+import { type BoardResult, MAX_TOTAL_BOARDS, MAX_TRACKED_BOARDS } from "@/lib/boards/result";
+import { parseFilters } from "@/lib/jobs/filters";
+
+import { deleteApplication, getApplication, saveJobAsApplication } from "./applications";
+import {
+  claimSync,
+  failSync,
+  finishSync,
+  listTrackedBoards,
+  pauseBoard,
+  trackFetchedBoard,
+  trackStoredBoard,
+  untrackBoard,
+} from "./boards";
+import { getJob, listJobs } from "./jobs";
+
+const ALICE = "alice";
+const BOB = "bob";
+const ACME: BoardRef = { source: "greenhouse", token: "acme" };
+const GLOBEX: BoardRef = { source: "lever", token: "globex" };
+
+const job = (id: string, changes: Partial<BoardResult["jobs"][number]> = {}) => ({
+  external_id: id,
+  title: `Engineer ${id}`,
+  department: "Engineering",
+  location: "New York",
+  remote: false,
+  description: "Python and SQL",
+  url: `https://acme.com/${id}`,
+  posted_at: new Date("2026-12-01T00:00:00Z"),
+  ...changes,
+});
+const result = (...jobs: BoardResult["jobs"]): BoardResult => ({
+  company: "Acme",
+  jobs,
+  skipped: 0,
+});
+
+async function follow(userId: string, ref: BoardRef, reply: BoardResult): Promise<string> {
+  const added = await trackFetchedBoard(userId, ref, reply);
+  if ("problem" in added) throw new Error(added.problem);
+  return added.id;
+}
+
+/** Syncs a board as if its 15 minutes were up. */
+async function resync(boardId: string, reply: BoardResult, userId = ALICE) {
+  await makeDue(boardId);
+  const claim = await claimSync(userId, boardId);
+  if (!("board" in claim)) throw new Error(claim.problem);
+  return finishSync(claim.board, reply);
+}
+
+const makeDue = (boardId: string) =>
+  getDb()
+    .update(schema.jobBoards)
+    .set({ nextSyncAt: sql`now()` })
+    .where(eq(schema.jobBoards.id, boardId));
+
+const list = async (userId: string, filters: Record<string, string> = {}) =>
+  (await listJobs(userId, parseFilters({ status: "all", ...filters }))).jobs;
+const titles = async (userId: string, filters?: Record<string, string>) =>
+  (await list(userId, filters)).map(({ title }) => title).sort();
+
+/** Every stored posting, with the row version PostgreSQL changes on each write. */
+const stored = () =>
+  getDb()
+    .select({
+      id: schema.jobs.id,
+      externalId: schema.jobs.externalId,
+      closedAt: schema.jobs.closedAt,
+      version: sql<string>`${schema.jobs}.xmin::text`,
+    })
+    .from(schema.jobs)
+    .orderBy(schema.jobs.externalId);
+
+beforeEach(async () => {
+  const db = getDb();
+  await db.delete(schema.users);
+  await db.delete(schema.jobBoards);
+  await db.insert(schema.users).values([
+    { id: ALICE, email: "alice@example.com" },
+    { id: BOB, email: "bob@example.com" },
+  ]);
+});
+
+test("syncing again adds no duplicates and rewrites only what changed", async () => {
+  const boardId = await follow(ALICE, ACME, result(job("1"), job("2")));
+  const before = await stored();
+  await resync(boardId, result(job("1"), job("2", { title: "Senior Engineer" }), job("3")));
+
+  const after = await stored();
+  expect(after.map((row) => row.externalId)).toEqual(["1", "2", "3"]);
+  expect(after[0]).toEqual(before[0]);
+  expect(after[1].id).toBe(before[1].id);
+  expect(after[1].version).not.toBe(before[1].version);
+  expect(await titles(ALICE)).toEqual(["Engineer 1", "Engineer 3", "Senior Engineer"]);
+});
+
+test("postings that disappear are closed, and reopen if they return", async () => {
+  const boardId = await follow(ALICE, ACME, result(job("1"), job("2")));
+  const [{ id }] = await stored();
+  const applicationId = await saveJobAsApplication(ALICE, id);
+
+  await resync(boardId, result(job("2")));
+  expect(await titles(ALICE, { status: "open" })).toEqual(["Engineer 2"]);
+  expect(await titles(ALICE, { status: "closed" })).toEqual(["Engineer 1"]);
+  expect((await getApplication(ALICE, applicationId!))?.jobId).toBe(id);
+
+  await resync(boardId, result(job("1"), job("2")));
+  expect(await titles(ALICE, { status: "open" })).toEqual(["Engineer 1", "Engineer 2"]);
+  expect((await stored())[0].id).toBe(id);
+
+  // A company with nothing open is normal.
+  await resync(boardId, result());
+  expect(await titles(ALICE, { status: "open" })).toEqual([]);
+});
+
+test("nothing is closed when some postings couldn't be read", async () => {
+  const boardId = await follow(ALICE, ACME, result(job("1"), job("2")));
+  await resync(boardId, { ...result(job("2")), skipped: 1 });
+  expect(await titles(ALICE, { status: "open" })).toEqual(["Engineer 1", "Engineer 2"]);
+});
+
+test("a board larger than one batch is saved whole", async () => {
+  const many = Array.from({ length: 450 }, (_, n) => job(String(n)));
+  const boardId = await follow(ALICE, ACME, result(...many));
+  await resync(boardId, result(...many.slice(1)));
+  expect((await listTrackedBoards(ALICE))[0].openJobs).toBe(449);
+});
+
+test("a failed sync keeps every posting and says why", async () => {
+  const boardId = await follow(ALICE, ACME, result(job("1")));
+  const before = await stored();
+
+  await failSync(boardId, "rate_limited", 600);
+  expect(await stored()).toEqual(before);
+  expect((await listTrackedBoards(ALICE))[0].lastError).toBe("rate_limited");
+  expect(await claimSync(ALICE, boardId)).toMatchObject({ problem: "too_soon" });
+
+  // Our own failures don't blame the board or make anyone wait.
+  await failSync(boardId, null);
+  await failSync(boardId, "busy");
+  expect((await listTrackedBoards(ALICE))[0].lastError).toBe("rate_limited");
+  expect(await claimSync(ALICE, boardId)).toHaveProperty("board");
+
+  await resync(boardId, result(job("1")));
+  expect((await listTrackedBoards(ALICE))[0].lastError).toBeNull();
+});
+
+test("a sync that can't be saved changes nothing", async () => {
+  const boardId = await follow(ALICE, ACME, result(job("1")));
+  const before = await stored();
+  // PostgreSQL rejects the null byte, after the first batch has been written.
+  const many = Array.from({ length: 250 }, (_, n) => job(`new-${n}`));
+  await expect(resync(boardId, result(...many, job("bad", { title: "\0" })))).rejects.toThrow();
+  expect(await stored()).toEqual(before);
+});
+
+test("only one of several simultaneous syncs goes ahead, across users", async () => {
+  const boardId = await follow(ALICE, ACME, result(job("1")));
+  await trackStoredBoard(BOB, ACME);
+  expect(await claimSync(ALICE, boardId)).toMatchObject({ problem: "too_soon" });
+
+  await makeDue(boardId);
+  const claims = await Promise.all([ALICE, BOB, ALICE, BOB].map((id) => claimSync(id, boardId)));
+  expect(claims.filter((claim) => "board" in claim)).toHaveLength(1);
+});
+
+test("a paused board isn't synced, and its postings stay", async () => {
+  const boardId = await follow(ALICE, ACME, result(job("1")));
+  await makeDue(boardId);
+  expect(await pauseBoard(BOB, boardId, true)).toBe(false);
+  expect(await pauseBoard(ALICE, boardId, true)).toBe(true);
+  expect(await claimSync(ALICE, boardId)).toEqual({ problem: "paused" });
+  expect(await titles(ALICE)).toEqual(["Engineer 1"]);
+  await pauseBoard(ALICE, boardId, false);
+  expect(await claimSync(ALICE, boardId)).toHaveProperty("board");
+});
+
+test("a user can't see, save or sync anything from a board they don't follow", async () => {
+  const boardId = await follow(ALICE, ACME, result(job("1")));
+  const [{ id }] = await stored();
+  await saveJobAsApplication(ALICE, id);
+  await makeDue(boardId);
+
+  expect(await listTrackedBoards(BOB)).toEqual([]);
+  expect(await listJobs(BOB, parseFilters({ board: boardId }))).toEqual({ jobs: [], total: 0 });
+  expect(await getJob(BOB, id)).toBeNull();
+  expect(await saveJobAsApplication(BOB, id)).toBeNull();
+  expect(await claimSync(BOB, boardId)).toEqual({ problem: "not_tracked" });
+  expect(await untrackBoard(BOB, boardId)).toBe(false);
+  expect(await titles(ALICE)).toEqual(["Engineer 1"]);
+
+  // Following the same board shares the posting, but not what Alice did with it.
+  await trackStoredBoard(BOB, ACME);
+  expect(await getJob(BOB, id)).toMatchObject({ id, applicationId: null });
+});
+
+test("saving a posting twice gives one application", async () => {
+  await follow(ALICE, ACME, result(job("1")));
+  const [{ id }] = await stored();
+  const ids = await Promise.all([1, 2, 3].map(() => saveJobAsApplication(ALICE, id)));
+  expect(new Set(ids).size).toBe(1);
+
+  expect(await getApplication(ALICE, ids[0]!)).toMatchObject({
+    company: "Acme",
+    roleTitle: "Engineer 1",
+    jobUrl: "https://acme.com/1",
+    status: "saved",
+    appliedDate: null,
+    jobId: id,
+    events: [{ fromStatus: null, toStatus: "saved" }],
+  });
+  expect((await getJob(ALICE, id))?.applicationId).toBe(ids[0]);
+  await deleteApplication(ALICE, ids[0]!);
+  expect((await getJob(ALICE, id))?.applicationId).toBeNull();
+});
+
+test("postings go when the last follower leaves, except saved ones", async () => {
+  const boardId = await follow(ALICE, ACME, result(job("1"), job("2")));
+  await trackStoredBoard(BOB, ACME);
+  const [{ id }] = await stored();
+  const applicationId = await saveJobAsApplication(ALICE, id);
+
+  await untrackBoard(ALICE, boardId);
+  expect(await titles(ALICE)).toEqual([]);
+  expect(await titles(BOB)).toEqual(["Engineer 1", "Engineer 2"]);
+
+  await untrackBoard(BOB, boardId);
+  expect((await stored()).map((row) => row.externalId)).toEqual(["1"]);
+  expect((await getApplication(ALICE, applicationId!))?.jobId).toBe(id);
+
+  // Following again needs a fetch, and finds the saved posting still saved.
+  expect(await trackStoredBoard(ALICE, ACME)).toBeNull();
+  expect(await follow(ALICE, ACME, result(job("1"), job("2")))).toBe(boardId);
+  expect((await getJob(ALICE, id))?.applicationId).toBe(applicationId);
+});
+
+test("a sync that finishes after everyone left saves nothing", async () => {
+  const boardId = await follow(ALICE, ACME, result());
+  await makeDue(boardId);
+  const claim = await claimSync(ALICE, boardId);
+  await untrackBoard(ALICE, boardId);
+  if (!("board" in claim)) throw new Error("not claimed");
+  expect(await finishSync(claim.board, result(job("1")))).toBe(false);
+  expect(await stored()).toEqual([]);
+});
+
+test("one board can't change another's postings", async () => {
+  await follow(ALICE, ACME, result(job("1")));
+  await follow(ALICE, { source: "greenhouse", token: "other" }, result(job("1", { title: "X" })));
+  expect(await titles(ALICE)).toEqual(["Engineer 1"]);
+});
+
+test("the limits on boards hold, even for simultaneous requests", async () => {
+  const boards = Array.from({ length: MAX_TOTAL_BOARDS }, (_, n) => ({
+    source: "lever" as const,
+    token: `b${n}`,
+    company: `B${n}`,
+  }));
+  const rows = await getDb().insert(schema.jobBoards).values(boards).returning();
+  const watch = (userId: string, from: number, to: number) =>
+    getDb()
+      .insert(schema.trackedBoards)
+      .values(rows.slice(from, to).map(({ id }) => ({ userId, boardId: id })));
+  await watch(ALICE, 0, MAX_TRACKED_BOARDS - 1);
+
+  expect(await trackFetchedBoard(ALICE, { source: "lever", token: "b0" }, result())).toEqual({
+    problem: "already_tracked",
+  });
+  const added = await Promise.all(
+    [ACME, GLOBEX].map((ref) => trackFetchedBoard(ALICE, ref, result())),
+  );
+  expect(added.filter((item) => "id" in item)).toHaveLength(1);
+  expect(added).toContainEqual({ problem: "limit" });
+
+  await getDb().insert(schema.users).values({ id: "busy", email: "busy@example.com" });
+  await watch("busy", 0, MAX_TOTAL_BOARDS);
+  expect(await trackFetchedBoard(BOB, { source: "lever", token: "new" }, result())).toEqual({
+    problem: "total_limit",
+  });
+  // A board someone already follows takes no more space.
+  expect(
+    await trackFetchedBoard(BOB, { source: "lever", token: "b5" }, result()),
+  ).toHaveProperty("id");
+});
+
+test("filters and search", async () => {
+  const acme = await follow(
+    ALICE,
+    ACME,
+    result(
+      job("1", { title: "Software Intern", posted_at: null }),
+      job("2", { title: "100% Remote Designer", location: null, department: "Design" }),
+    ),
+  );
+  await follow(ALICE, GLOBEX, {
+    ...result(job("3", { title: "Backend Engineer", location: "Berlin" })),
+    company: null,
+  });
+
+  expect(await titles(ALICE, { board: acme })).toEqual(["100% Remote Designer", "Software Intern"]);
+  expect(await titles(ALICE, { source: "lever" })).toEqual(["Backend Engineer"]);
+  expect(await titles(ALICE, { q: "globex BERLIN" })).toEqual(["Backend Engineer"]);
+  expect(await titles(ALICE, { q: "software berlin" })).toEqual([]);
+  expect(await titles(ALICE, { q: "%" })).toEqual(["100% Remote Designer"]);
+  // Undated postings come last.
+  expect((await list(ALICE)).at(-1)?.title).toBe("Software Intern");
+  expect(await listJobs(ALICE, parseFilters({ page: "9" }))).toEqual({ jobs: [], total: 3 });
+});

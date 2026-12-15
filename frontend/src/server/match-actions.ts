@@ -15,6 +15,7 @@ import { matchResultSchema } from "@/lib/matching/report";
 import { getApplication } from "@/server/applications";
 import { backendFetch } from "@/server/backend-client";
 import { requireUser } from "@/server/current-user";
+import { getJob } from "@/server/jobs";
 import { countMatchReports, createMatchReport, deleteMatchReport } from "@/server/match-reports";
 import { getActiveResume } from "@/server/resumes";
 
@@ -24,6 +25,8 @@ import { getActiveResume } from "@/server/resumes";
  */
 
 const UNEXPECTED = "Something went wrong. Please try again.";
+const POSTING_NOT_FOUND = "This posting is no longer available.";
+const POSTING_UNSCORABLE = "This posting's description is too short to score.";
 const REPORT_NOT_FOUND = "This report no longer exists.";
 const PROBLEMS = {
   limit: `You can keep up to ${MAX_MATCH_REPORTS} match reports. Delete one to add another.`,
@@ -61,6 +64,33 @@ async function score(
   }
 }
 
+type Target = JobInput & { applicationId: string | null };
+
+/** Scores the active resume against a job and saves the report. */
+async function scoreAndSave(
+  userId: string,
+  { applicationId, ...job }: Target,
+): Promise<{ id: string } | { error: string }> {
+  const resume = await getActiveResume(userId);
+  if (!resume) return { error: PROBLEMS.no_active_resume };
+  // createMatchReport() enforces the limit. This only avoids scoring what can't be saved.
+  if ((await countMatchReports(userId)) >= MAX_MATCH_REPORTS) return { error: PROBLEMS.limit };
+
+  const result = await score(resume.rawText, job);
+  if ("error" in result) return result;
+
+  const { score: total, scoring_version: scoringVersion, ...breakdown } = result;
+  const saved = await createMatchReport(userId, {
+    ...job,
+    resumeId: resume.id,
+    applicationId,
+    score: total,
+    breakdown,
+    scoringVersion,
+  });
+  return "problem" in saved ? { error: PROBLEMS[saved.problem] } : saved;
+}
+
 /** Scores the active resume and saves a report. Returns the report's id, or what went wrong. */
 export async function scoreMatchAction(
   formData: FormData,
@@ -72,38 +102,53 @@ export async function scoreMatchAction(
   const applicationId = requested ? idSchema.safeParse(requested) : null;
   if (applicationId && !applicationId.success) return { error: PROBLEMS.no_application };
 
-  let id: string;
+  let result: { id: string } | { error: string };
   try {
     const application = applicationId && (await getApplication(user.id, applicationId.data));
     if (applicationId && !application) return { error: PROBLEMS.no_application };
-    const resume = await getActiveResume(user.id);
-    if (!resume) return { error: PROBLEMS.no_active_resume };
-    // createMatchReport() enforces the limit. This only avoids scoring what can't be saved.
-    if ((await countMatchReports(user.id)) >= MAX_MATCH_REPORTS) return { error: PROBLEMS.limit };
-
-    const jobTitle = job.jobTitle ?? application?.roleTitle ?? null;
-    const result = await score(resume.rawText, { ...job, jobTitle });
-    if ("error" in result) return result;
-
-    const { score: total, scoring_version: scoringVersion, ...breakdown } = result;
-    const saved = await createMatchReport(user.id, {
-      resumeId: resume.id,
-      applicationId: application?.id ?? null,
-      jobTitle,
+    result = await scoreAndSave(user.id, {
       jobDescription: job.jobDescription,
-      score: total,
-      breakdown,
-      scoringVersion,
+      jobTitle: job.jobTitle ?? application?.roleTitle ?? null,
+      applicationId: application?.id ?? null,
     });
-    if ("problem" in saved) return { error: PROBLEMS[saved.problem] };
-    id = saved.id;
   } catch (error) {
     logFailure("Saving a match report", error);
     return { error: UNEXPECTED };
   }
+  if ("error" in result) return result;
   revalidatePath("/match");
   if (applicationId) revalidatePath(`/applications/${applicationId.data}`);
-  return { id };
+  return result;
+}
+
+/**
+ * Scores the active resume against an ingested posting. The report keeps its own copy of the
+ * description, and links to the application if the posting was saved to the pipeline.
+ */
+export async function scoreJobAction(
+  jobId: string,
+): Promise<{ id: string } | { error: string }> {
+  const user = await requireUser();
+  const parsed = idSchema.safeParse(jobId);
+  if (!parsed.success) return { error: POSTING_NOT_FOUND };
+
+  let result: { id: string } | { error: string };
+  let applicationId: string | null;
+  try {
+    const posting = await getJob(user.id, parsed.data);
+    if (!posting) return { error: POSTING_NOT_FOUND };
+    applicationId = posting.applicationId;
+    const job = parseJob(posting.description, posting.title);
+    if ("error" in job) return { error: POSTING_UNSCORABLE };
+    result = await scoreAndSave(user.id, { ...job, applicationId });
+  } catch (error) {
+    logFailure("Scoring a posting", error);
+    return { error: UNEXPECTED };
+  }
+  if ("error" in result) return result;
+  revalidatePath("/match");
+  if (applicationId) revalidatePath(`/applications/${applicationId}`);
+  return result;
 }
 
 export async function deleteMatchReportAction(id: string): Promise<{ error?: string }> {

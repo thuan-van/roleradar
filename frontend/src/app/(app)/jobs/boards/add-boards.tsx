@@ -1,0 +1,106 @@
+"use client";
+
+import { type FormEvent, useState, useTransition } from "react";
+
+import { type BoardRef, SOURCE_LABELS } from "@/lib/boards/input";
+import { addBoardAction, type BoardActionResult } from "@/server/board-actions";
+
+type Preset = BoardRef & { company: string; isFollowed: boolean };
+
+const INPUT =
+  "mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-neutral-900 outline-none focus:border-neutral-900";
+const LABEL = "block text-sm font-medium text-neutral-700";
+
+/** One at a time: every button waits for the board being added, as the server would insist. */
+export function AddBoards({ presets }: { presets: Preset[] }) {
+  const [pending, startTransition] = useTransition();
+  const [result, setResult] = useState<BoardActionResult>({});
+
+  function add(board: string, source?: string, onAdded?: () => void) {
+    setResult({});
+    startTransition(async () => {
+      try {
+        const added = await addBoardAction({ board, source });
+        setResult(added);
+        if (!added.error) onAdded?.();
+      } catch {
+        // The request itself failed, for example because the browser is offline.
+        setResult({ error: "The request didn't go through. Please try again." });
+      }
+    });
+  }
+
+  // Not <form action>: React resets the form after an action, losing a mistyped name.
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    add(String(data.get("board") ?? ""), String(data.get("source") ?? ""), () => form.reset());
+  }
+
+  return (
+    <>
+      <h2 className="font-semibold text-neutral-900">Popular companies</h2>
+      <ul aria-label="Popular companies" className="mt-3 flex flex-wrap gap-2">
+        {presets.map(({ company, source, token, isFollowed }) => (
+          <li key={`${source}/${token}`}>
+            <button
+              type="button"
+              onClick={() => add(token, source)}
+              disabled={pending || isFollowed}
+              aria-label={isFollowed ? `${company}, following` : `Follow ${company}`}
+              className="rounded-full border border-neutral-300 bg-white px-3 py-1 text-sm text-neutral-900 hover:bg-neutral-100 disabled:opacity-50"
+            >
+              {isFollowed ? "✓" : "+"} {company}
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      <form onSubmit={submit} className="mt-6 space-y-4">
+        <h2 className="font-semibold text-neutral-900">Add another</h2>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <label className={`${LABEL} sm:col-span-2`}>
+            Careers page link or board name
+            <input
+              name="board"
+              required
+              maxLength={500}
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder="https://jobs.lever.co/company"
+              className={INPUT}
+            />
+          </label>
+          <label className={LABEL}>
+            Provider (for names)
+            <select name="source" className={INPUT}>
+              {Object.entries(SOURCE_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <button
+          type="submit"
+          disabled={pending}
+          className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-60"
+        >
+          Follow
+        </button>
+      </form>
+
+      <div aria-live="polite" className="text-sm">
+        {pending && (
+          <p className="mt-4 text-neutral-600">Fetching postings… this can take a few seconds.</p>
+        )}
+        {!pending && result.message && <p className="mt-4 text-emerald-700">{result.message}</p>}
+        {!pending && result.error && (
+          <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-red-700">{result.error}</p>
+        )}
+      </div>
+    </>
+  );
+}

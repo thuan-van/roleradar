@@ -8,6 +8,7 @@ import { E2E_DATABASE_URL } from "./e2e/env";
 const WEB_URL = "http://localhost:3200";
 const API_URL = "http://localhost:8200";
 const FAKE_ANTHROPIC_URL = "http://localhost:8300";
+const FAKE_JOB_BOARDS_URL = "http://localhost:8400";
 const INTERNAL_JWT_SECRET = "e2e-only-internal-secret-not-used-anywhere-else";
 
 const venvPython = "../backend/.venv/bin/python";
@@ -29,6 +30,11 @@ export default defineConfig({
       url: FAKE_ANTHROPIC_URL,
     },
     {
+      // Stands in for Greenhouse and Lever, so tests use no network.
+      command: "node e2e/fake-job-boards.mjs 8400",
+      url: FAKE_JOB_BOARDS_URL,
+    },
+    {
       command: `${python} -m uvicorn app.main:app --port 8200`,
       cwd: "../backend",
       url: `${API_URL}/health`,
@@ -38,6 +44,7 @@ export default defineConfig({
         // Set here, so a real key in a developer's .env is never used.
         ANTHROPIC_API_KEY: "e2e-fake-key",
         ANTHROPIC_BASE_URL: FAKE_ANTHROPIC_URL,
+        JOB_BOARDS_BASE_URL: FAKE_JOB_BOARDS_URL,
       },
     },
     {
