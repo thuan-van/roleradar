@@ -6,31 +6,17 @@ import { getDb, schema } from "@/db";
 import type { Resume } from "@/db/schema";
 import { MAX_RESUMES } from "@/lib/resumes/upload";
 
+import { withUserLock } from "./user-lock";
+
 /*
  * Every function takes the user id first, and every statement on `resumes` filters on it.
  * Callers must pass the id from requireUser(), never one from a form or URL. A missing resume
  * and someone else's are indistinguishable to the caller (null / false).
  */
 
-const { resumes, users } = schema;
-
-type Transaction = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
+const { resumes } = schema;
 
 const owned = (userId: string, id: string) => and(eq(resumes.id, id), eq(resumes.userId, userId));
-
-/**
- * Runs `change` while holding a lock on the user's row, so that user's simultaneous uploads,
- * activations and deletions happen one at a time. That keeps exactly one resume active and
- * the count within the limit.
- */
-function withUserLock<T>(userId: string, change: (tx: Transaction) => Promise<T>): Promise<T> {
-  return getDb().transaction(async (tx) => {
-    // "no key update" still conflicts with itself, but doesn't block unrelated inserts that
-    // reference the user, such as a new application.
-    await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("no key update");
-    return change(tx);
-  });
-}
 
 export type ResumeSummary = Pick<Resume, "id" | "fileName" | "isActive" | "createdAt">;
 

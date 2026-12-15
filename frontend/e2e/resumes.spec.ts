@@ -1,20 +1,6 @@
-import { type Browser, expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-import { formError, signUp } from "./helpers";
-
-/** A real PDF, printed by Chromium. */
-async function printPdf(browser: Browser, html: string): Promise<Buffer> {
-  const page = await browser.newPage();
-  await page.setContent(html);
-  const pdf = await page.pdf();
-  await page.close();
-  return pdf;
-}
-
-async function upload(page: Page, name: string, buffer: Buffer, mimeType = "application/pdf") {
-  await page.getByLabel("Resume (PDF, up to 4 MB)").setInputFiles({ name, mimeType, buffer });
-  await page.getByRole("button", { name: "Upload" }).click();
-}
+import { formError, printPdf, signUp, upload } from "./helpers";
 
 const list = (page: Page) => page.getByRole("list", { name: "Your resumes" });
 const row = (page: Page, name: string) => list(page).getByRole("listitem").filter({ hasText: name });
