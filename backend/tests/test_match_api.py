@@ -75,3 +75,39 @@ def test_text_is_never_logged(client, caplog):
     caplog.set_level(logging.DEBUG)
     client.post("/api/v1/match", json=BODY)
     assert "Postgres" not in caplog.text
+
+
+def test_a_batch_gives_the_same_scores_in_order(client):
+    jobs = [
+        {"job_description": JOB, "job_title": "Backend Engineer"},
+        {"job_description": "Friendly barista wanted. " * 10},
+        {"job_description": "You will write Python every day with our friendly team. " * 3},
+    ]
+    response = client.post(
+        "/api/v1/match/batch", json={"resume_text": BODY["resume_text"], "jobs": jobs}
+    )
+    assert response.status_code == 200
+    body = response.json()
+    first, barista, python = body["results"]
+    assert barista is None
+    for result, job in ((first, jobs[0]), (python, jobs[2])):
+        single = client.post("/api/v1/match", json=job | {"resume_text": BODY["resume_text"]})
+        assert result["score"] == single.json()["score"]
+        assert result["few_skills"] == single.json()["few_skills"]
+    assert first["missing_skills"] == ["Docker"]
+    assert python["few_skills"]
+    version = client.get("/api/v1/match/version").json()
+    assert version == {"scoring_version": body["scoring_version"]}
+
+
+@pytest.mark.parametrize("count", [0, 21])
+def test_batch_size_is_limited(client, count):
+    body = {"resume_text": "Python", "jobs": [{"job_description": JOB}] * count}
+    assert client.post("/api/v1/match/batch", json=body).status_code == 422
+
+
+def test_batch_text_is_never_logged(client, caplog):
+    caplog.set_level(logging.DEBUG)
+    body = {"resume_text": "Postgres", "jobs": [{"job_description": JOB}]}
+    client.post("/api/v1/match/batch", json=body)
+    assert "Postgres" not in caplog.text

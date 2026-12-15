@@ -171,14 +171,31 @@ def _meet(requirement: Requirement, covered: dict[str, str]) -> Requirement:
     return Requirement(requirement.any_of, requirement.preferred, covered[options[0]])
 
 
+@dataclass(frozen=True)
+class PreparedResume:
+    """What scoring needs from a resume, worked out once however many jobs it's scored against."""
+
+    text: str
+    covered: dict[str, str]
+    stems: set[str]
+
+
+def prepare_resume(text: str) -> PreparedResume:
+    return PreparedResume(text, with_implied(skill_names(text)), stems(text))
+
+
 def score_match(resume_text: str, job_description: str, job_title: str | None) -> MatchResult:
+    return score_prepared(prepare_resume(resume_text), job_description, job_title)
+
+
+def score_prepared(
+    resume: PreparedResume, job_description: str, job_title: str | None
+) -> MatchResult:
     requirements = find_requirements(job_description)
     if not requirements:
         raise NoSkillsError
 
-    resume_skills = skill_names(resume_text)
-    covered = with_implied(resume_skills)
-    checked = [_meet(requirement, covered) for requirement in requirements]
+    checked = [_meet(requirement, resume.covered) for requirement in requirements]
     matched = [requirement for requirement in checked if requirement.matched_by]
     missing = [requirement for requirement in checked if not requirement.matched_by]
 
@@ -187,17 +204,18 @@ def score_match(resume_text: str, job_description: str, job_title: str | None) -
 
     ratios = {SKILLS_WEIGHT: weight(matched) / weight(checked)}
 
-    resume_stems = stems(resume_text)
     terms = frequent_terms(job_description, exclude=find_skills(job_description))
     if len(terms) < MIN_KEYWORDS:
         terms = []
-    matched_keywords = [term for term in terms if stem(term) in resume_stems]
+    matched_keywords = [term for term in terms if stem(term) in resume.stems]
     if terms:
         ratios[KEYWORDS_WEIGHT] = len(matched_keywords) / len(terms)
 
     roles = find_roles(job_title or "") or find_roles(job_description, strongest_only=True)
     if roles:
-        ratios[ROLE_WEIGHT] = max(role_alignment(role, resume_text, covered) for role in roles)
+        ratios[ROLE_WEIGHT] = max(
+            role_alignment(role, resume.text, resume.covered) for role in roles
+        )
 
     # Parts that can't be judged give their weight to the others, in proportion.
     total_weight = sum(ratios)

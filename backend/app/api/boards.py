@@ -17,14 +17,12 @@ from app.boards.client import (
 )
 from app.boards.normalize import Source
 from app.config import Settings, get_settings
-from app.security import CurrentUser, get_current_user
+from app.security import Caller, get_caller
 from app.suggestions.limits import LimitReachedError, RequestLimiter, TooBusyError
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(
-    prefix="/api/v1/boards", tags=["boards"], dependencies=[Depends(get_current_user)]
-)
+router = APIRouter(prefix="/api/v1/boards", tags=["boards"], dependencies=[Depends(get_caller)])
 
 _STATUS_BY_CODE = {
     BoardErrorCode.NOT_FOUND: status.HTTP_404_NOT_FOUND,
@@ -77,14 +75,14 @@ async def get_http_client() -> AsyncIterator[httpx.AsyncClient]:
 @router.post("/fetch", response_model=BoardResponse)
 async def fetch(
     body: BoardRequest,
-    user: Annotated[CurrentUser, Depends(get_current_user)],
+    caller: Annotated[Caller, Depends(get_caller)],
     settings: Annotated[Settings, Depends(get_settings)],
     limiter: Annotated[RequestLimiter, Depends(get_board_limiter)],
     http: Annotated[httpx.AsyncClient, Depends(get_http_client)],
 ) -> BoardResponse:
     """Download a company's open postings. Nothing is stored."""
     try:
-        with limiter.slot(user.id):
+        with limiter.slot(caller.key):
             board = await fetch_board(http, body.source, body.token, settings.job_boards_base_url)
     except (LimitReachedError, TooBusyError) as exc:
         raise _http_error(body, BoardError(BoardErrorCode.BUSY)) from exc
