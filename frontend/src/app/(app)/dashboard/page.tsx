@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
 
-import { logOut } from "@/server/auth-actions";
+import { APPLICATION_STATUSES, STATUS_LABELS } from "@/lib/applications/status";
+import { type ApplicationCard, listApplications } from "@/server/applications";
 import { backendFetch } from "@/server/backend-client";
 import { requireUser } from "@/server/current-user";
+
+import { StatusSelect } from "../status-select";
 
 export const metadata: Metadata = { title: "Dashboard · RoleRadar" };
 
@@ -19,34 +24,95 @@ async function fetchBackendUserId(): Promise<string | null> {
   }
 }
 
+async function BackendIdentity({ userId }: { userId: string }) {
+  const confirmed = (await fetchBackendUserId()) === userId;
+  return (
+    <p className={`text-xs ${confirmed ? "text-emerald-700" : "text-amber-700"}`}>
+      {confirmed ? "Identity confirmed by the backend" : "The backend could not confirm your identity"}
+    </p>
+  );
+}
+
+function Card({ application }: { application: ApplicationCard }) {
+  const { id, company, roleTitle, status, appliedDate } = application;
+  return (
+    <li className="rounded-lg border border-neutral-200 bg-white p-3 shadow-sm">
+      <Link
+        href={`/applications/${id}`}
+        className="font-medium break-words text-neutral-900 hover:underline"
+      >
+        {roleTitle}
+      </Link>
+      <p className="text-sm break-words text-neutral-600">{company}</p>
+      {appliedDate && <p className="mt-1 text-xs text-neutral-500">Applied {appliedDate}</p>}
+      <div className="mt-3">
+        <StatusSelect id={id} status={status} label={`Status of ${roleTitle} at ${company}`} />
+      </div>
+    </li>
+  );
+}
+
 export default async function DashboardPage() {
-  // Outside the try/catch above, because redirect() works by throwing.
   const user = await requireUser();
-  const confirmed = (await fetchBackendUserId()) === user.id;
+  const applications = await listApplications(user.id);
 
   return (
-    <main className="mx-auto max-w-2xl px-6 py-16">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-3xl font-semibold tracking-tight text-neutral-900">Dashboard</h1>
-        <form action={logOut}>
-          <button
-            type="submit"
-            className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-900 hover:bg-neutral-50"
-          >
-            Log out
-          </button>
-        </form>
+    <main className="mx-auto max-w-7xl px-6 py-10">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-neutral-900">Applications</h1>
+          <p className="mt-1 text-sm text-neutral-600">
+            Signed in as {user.email ?? user.name ?? "GitHub user"}
+          </p>
+        </div>
+        <Link
+          href="/applications/new"
+          className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700"
+        >
+          Add application
+        </Link>
       </div>
-      <p className="mt-2 text-neutral-600">Signed in as {user.email ?? user.name ?? "GitHub user"}</p>
 
-      <section className="mt-10 rounded-xl border border-neutral-200 bg-white p-6 shadow-sm">
-        <h2 className="font-semibold text-neutral-900">Your applications</h2>
-        <p className="mt-1 text-sm text-neutral-500">The application pipeline arrives in Step 4.</p>
-      </section>
+      {applications.length === 0 ? (
+        <div className="mt-8 rounded-xl border border-dashed border-neutral-300 bg-white px-6 py-16 text-center">
+          <h2 className="font-semibold text-neutral-900">No applications yet</h2>
+          <p className="mt-1 text-sm text-neutral-600">
+            Add a role you&apos;re interested in, then move it along as you hear back.
+          </p>
+        </div>
+      ) : (
+        <div className="mt-8 flex gap-4 overflow-x-auto pb-4">
+          {APPLICATION_STATUSES.map((status) => {
+            const cards = applications.filter((application) => application.status === status);
+            return (
+              <section
+                key={status}
+                aria-labelledby={`column-${status}`}
+                className="w-60 shrink-0 rounded-xl bg-neutral-100 p-3 xl:w-auto xl:min-w-0 xl:flex-1"
+              >
+                <h2
+                  id={`column-${status}`}
+                  className="flex justify-between px-1 text-sm font-semibold text-neutral-700"
+                >
+                  {STATUS_LABELS[status]} <span className="text-neutral-500">{cards.length}</span>
+                </h2>
+                <ul className="mt-3 space-y-3">
+                  {cards.map((application) => (
+                    <Card key={application.id} application={application} />
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
+      )}
 
-      <p className={`mt-4 text-xs ${confirmed ? "text-emerald-700" : "text-amber-700"}`}>
-        {confirmed ? "Identity confirmed by the backend" : "The backend could not confirm your identity"}
-      </p>
+      <div className="mt-6 min-h-4">
+        {/* Loads separately, so a slow or stopped backend never holds up the board. */}
+        <Suspense fallback={null}>
+          <BackendIdentity userId={user.id} />
+        </Suspense>
+      </div>
     </main>
   );
 }
