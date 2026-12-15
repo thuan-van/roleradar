@@ -1,0 +1,8 @@
+# pnpm settings for this project (a single package, not a multi-package workspace).
+# pnpm 11+ reads install settings from this file only; the "pnpm" field in package.json is ignored.
+
+# Dependency build scripts are blocked unless listed here, and CI installs fail on any
+# unapproved one (ERR_PNPM_IGNORED_BUILDS). See DECISIONS.md, ADR-004.
+allowBuilds:
+  # Pulled in by drizzle-kit. Its install script verifies the platform-specific binary.
+  esbuild: true

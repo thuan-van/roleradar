@@ -105,3 +105,39 @@ Two services read this database, Next.js and FastAPI, so we need one clear owner
 ### Revisit when
 - **Before the first deployment:** switch shared databases from `push` to `drizzle-kit migrate` (so applied migrations are tracked), and run it as a deploy step.
 - **If job volume grows large:** partition `jobs` or prune stale postings.
+
+---
+
+## ADR-004: Dependency build scripts need explicit approval (`allowBuilds`)
+
+**Date:** 2026-12-15 · **Status:** Accepted
+
+### Context
+pnpm blocks dependency install scripts (`preinstall`, `install`, `postinstall`) by default, because they are a common supply-chain attack route. When CI installs (`CI=true`) and a dependency's script hasn't been approved, the install fails with `ERR_PNPM_IGNORED_BUILDS`.
+
+Adding `drizzle-kit` in Step 2 brought in `esbuild` (three versions), which has an install script, so the frontend CI job failed.
+
+This project pins **pnpm 12** (`packageManager` in `frontend/package.json`). The pnpm 10 settings (`pnpm.onlyBuiltDependencies` / `pnpm.ignoredBuiltDependencies` in `package.json`) no longer apply:
+- pnpm 11 replaced them with `allowBuilds`.
+- pnpm 12 doesn't read the `pnpm` field of `package.json` at all.
+
+### Decision
+Keep pnpm's block-by-default behavior and approve each package by name in [`frontend/pnpm-workspace.yaml`](frontend/pnpm-workspace.yaml):
+
+```yaml
+allowBuilds:
+  esbuild: true
+```
+
+The file holds settings for a single package. It doesn't make the frontend a multi-package workspace.
+
+### Why approve `esbuild` rather than deny it
+- It's the build tool `drizzle-kit` runs on, and it's widely used and well maintained.
+- Its install script only checks that the right native binary for the platform is present, and falls back to fetching one if not. Denying the script happened to work on macOS, but on another platform or install mode it could fail without a clear error.
+
+### Tradeoffs we accept
+- Every new dependency with an install script fails CI until someone approves (`true`) or denies (`false`) it here. That friction is the point: each one is a deliberate, reviewed decision.
+
+### Revisit when
+- **Moving away from pnpm 12:** if we switch package managers or downgrade pnpm, this setting has to move to that tool's equivalent.
+- **A dependency's install script stops being needed:** deny it explicitly with `false`.
