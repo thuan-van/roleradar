@@ -15,6 +15,7 @@ import { relations, sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  date,
   index,
   integer,
   jsonb,
@@ -37,8 +38,21 @@ const createdAt = () =>
 
 export const jobSource = pgEnum("job_source", ["greenhouse", "lever"]);
 
-/** Triage state of a matched job for one user (not the application pipeline). */
-export const matchStatus = pgEnum("match_status", ["new", "saved", "applied", "dismissed"]);
+/**
+ * Triage state of a matched job in the discovery feed. Deliberately has no "applied": whether
+ * someone applied is recorded only in `applications`. See DECISIONS.md, ADR-006.
+ */
+export const matchStatus = pgEnum("match_status", ["new", "saved", "dismissed"]);
+
+/** The application pipeline, in board order. */
+export const applicationStatus = pgEnum("application_status", [
+  "saved",
+  "applied",
+  "oa",
+  "interview",
+  "offer",
+  "rejected",
+]);
 
 // ---------------------------------------------------------------------------
 // Auth.js adapter tables
@@ -185,6 +199,61 @@ export const jobMatches = pgTable(
   ],
 );
 
+/**
+ * Applications a user is tracking. Never references job_matches or resumes, so re-scoring a job
+ * or deleting a resume can't affect it. Company, role and URL are the user's own copy: the
+ * application outlives the posting it came from.
+ */
+export const applications = pgTable(
+  "applications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Set when created from an ingested posting; null for manual entries. */
+    jobId: uuid("job_id").references(() => jobs.id, { onDelete: "set null" }),
+    company: text("company").notNull(),
+    roleTitle: text("role_title").notNull(),
+    jobUrl: text("job_url"),
+    status: applicationStatus("status").notNull().default("saved"),
+    notes: text("notes"),
+    /** Calendar date in the user's own time zone. */
+    appliedDate: date("applied_date", { mode: "string" }),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("applications_company_length", sql`char_length(${t.company}) BETWEEN 1 AND 200`),
+    check("applications_role_title_length", sql`char_length(${t.roleTitle}) BETWEEN 1 AND 200`),
+    index("applications_user_status_updated_idx").on(t.userId, t.status, t.updatedAt.desc()),
+    // The same posting can't be tracked twice. Manual entries (null job_id) are unrestricted.
+    uniqueIndex("applications_user_job_key")
+      .on(t.userId, t.jobId)
+      .where(sql`${t.jobId} IS NOT NULL`),
+  ],
+);
+
+/** Append-only status history: one row on creation and one per move. */
+export const applicationEvents = pgTable(
+  "application_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    applicationId: uuid("application_id")
+      .notNull()
+      .references(() => applications.id, { onDelete: "cascade" }),
+    /** Null for the creation event. */
+    fromStatus: applicationStatus("from_status"),
+    toStatus: applicationStatus("to_status").notNull(),
+    // clock_timestamp(), not now(): now() is the transaction's start time, which would put
+    // moves that waited on each other's row lock in the wrong order.
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+  },
+  (t) => [index("application_events_application_created_idx").on(t.applicationId, t.createdAt)],
+);
+
 // ---------------------------------------------------------------------------
 // Relations (for the relational query API: db.query.users.findMany({ with: ... }))
 // ---------------------------------------------------------------------------
@@ -194,6 +263,7 @@ export const usersRelations = relations(users, ({ many }) => ({
   sessions: many(sessions),
   resumes: many(resumes),
   jobMatches: many(jobMatches),
+  applications: many(applications),
 }));
 
 export const accountsRelations = relations(accounts, ({ one }) => ({
@@ -219,6 +289,19 @@ export const jobMatchesRelations = relations(jobMatches, ({ one }) => ({
   resume: one(resumes, { fields: [jobMatches.resumeId], references: [resumes.id] }),
 }));
 
+export const applicationsRelations = relations(applications, ({ one, many }) => ({
+  user: one(users, { fields: [applications.userId], references: [users.id] }),
+  job: one(jobs, { fields: [applications.jobId], references: [jobs.id] }),
+  events: many(applicationEvents),
+}));
+
+export const applicationEventsRelations = relations(applicationEvents, ({ one }) => ({
+  application: one(applications, {
+    fields: [applicationEvents.applicationId],
+    references: [applications.id],
+  }),
+}));
+
 // ---------------------------------------------------------------------------
 // Inferred types
 // ---------------------------------------------------------------------------
@@ -235,3 +318,6 @@ export type JobMatch = typeof jobMatches.$inferSelect;
 export type NewJobMatch = typeof jobMatches.$inferInsert;
 export type JobSource = (typeof jobSource.enumValues)[number];
 export type MatchStatus = (typeof matchStatus.enumValues)[number];
+export type Application = typeof applications.$inferSelect;
+export type ApplicationEvent = typeof applicationEvents.$inferSelect;
+export type ApplicationStatus = (typeof applicationStatus.enumValues)[number];
