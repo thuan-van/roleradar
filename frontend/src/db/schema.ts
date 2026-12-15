@@ -30,6 +30,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import type { MatchBreakdown } from "../lib/matching/report";
+import type { Suggestion } from "../lib/suggestions/suggestions";
 
 const createdAt = () =>
   timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow();
@@ -299,6 +300,52 @@ export const matchReports = pgTable(
   ],
 );
 
+/**
+ * The latest LLM-written bullet suggestions for a report, kept so that reading them again costs
+ * nothing. The report, its score and the resume are never changed. See DECISIONS.md, ADR-009.
+ */
+export const bulletSuggestions = pgTable(
+  "bullet_suggestions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    matchReportId: uuid("match_report_id")
+      .notNull()
+      .references(() => matchReports.id, { onDelete: "cascade" }),
+    suggestions: jsonb("suggestions").$type<Suggestion[]>().notNull(),
+    model: text("model").notNull(),
+    /** PROMPT_VERSION in backend/app/suggestions/prompt.py. */
+    promptVersion: text("prompt_version").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("bullet_suggestions_match_report_key").on(t.matchReportId),
+    index("bullet_suggestions_user_id_idx").on(t.userId),
+  ],
+);
+
+/**
+ * One row per LLM request that cost money or may have, for the daily limit and cost tracking.
+ * Deliberately not linked to a report: deleting one must not give its request back.
+ */
+export const llmRequests = pgTable(
+  "llm_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    createdAt: createdAt(),
+    /** Null while the request is running. */
+    finishedAt: timestamp("finished_at", { withTimezone: true, mode: "date" }),
+  },
+  (t) => [index("llm_requests_user_created_idx").on(t.userId, t.createdAt.desc())],
+);
+
 // ---------------------------------------------------------------------------
 // Relations (for the relational query API: db.query.users.findMany({ with: ... }))
 // ---------------------------------------------------------------------------
@@ -350,6 +397,19 @@ export const matchReportsRelations = relations(matchReports, ({ one }) => ({
     fields: [matchReports.applicationId],
     references: [applications.id],
   }),
+  bulletSuggestions: one(bulletSuggestions),
+}));
+
+export const bulletSuggestionsRelations = relations(bulletSuggestions, ({ one }) => ({
+  user: one(users, { fields: [bulletSuggestions.userId], references: [users.id] }),
+  matchReport: one(matchReports, {
+    fields: [bulletSuggestions.matchReportId],
+    references: [matchReports.id],
+  }),
+}));
+
+export const llmRequestsRelations = relations(llmRequests, ({ one }) => ({
+  user: one(users, { fields: [llmRequests.userId], references: [users.id] }),
 }));
 
 export const applicationEventsRelations = relations(applicationEvents, ({ one }) => ({
@@ -379,3 +439,4 @@ export type Application = typeof applications.$inferSelect;
 export type ApplicationEvent = typeof applicationEvents.$inferSelect;
 export type ApplicationStatus = (typeof applicationStatus.enumValues)[number];
 export type MatchReport = typeof matchReports.$inferSelect;
+export type BulletSuggestions = typeof bulletSuggestions.$inferSelect;
