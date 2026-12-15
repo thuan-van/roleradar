@@ -62,3 +62,46 @@ Support only these two providers in v1, through their JSON APIs. Each provider i
 
 ### Revisit if
 Users ask for companies outside Greenhouse and Lever. Add an adapter for another JSON-based applicant tracking system before considering HTML scraping.
+
+---
+
+## ADR-003: Initial schema: Drizzle-owned, global `jobs` table, Auth.js-standard `users`
+
+**Date:** 2026-12-15 · **Status:** Accepted
+
+### Context
+Step 2 creates the first tables:
+- the Auth.js adapter set: `users`, `accounts`, `sessions`, `verification_tokens`
+- `resumes`
+- `jobs` (ingested postings)
+- `job_matches` (a user's score for a job against one of their resumes)
+
+Two services read this database, Next.js and FastAPI, so we need one clear owner of the schema.
+
+### Decisions
+1. **Drizzle owns the schema.** [`frontend/src/db/schema.ts`](frontend/src/db/schema.ts) is the single source of truth. FastAPI connects with SQLAlchemy and never creates or alters tables.
+   - Database columns are explicit `snake_case`, so the Python side reads naturally.
+   - All timestamps are `timestamptz`.
+2. **`jobs` is global, not per-user.** A posting is stored once, keyed by `UNIQUE (source, external_id)`, which is also the upsert key for ingestion.
+   - Anything that belongs to one user (score, missing skills, triage status) lives in `job_matches`, keyed by `UNIQUE (user_id, job_id, resume_id)`.
+   - Popular companies' postings aren't duplicated for every user who watches them.
+3. **`users.id` is `text`** holding a UUID, which is the shape `@auth/drizzle-adapter` expects, so every `user_id` foreign key is `text`. Our own tables use native `uuid` primary keys.
+4. **Integrity lives in the database, not only in app code.**
+   - Every user-owned row uses `ON DELETE CASCADE`.
+   - `job_matches.score` has `CHECK (score BETWEEN 0 AND 100)`.
+   - `source` and `status` are Postgres enums (`job_source`, `match_status`).
+   - Indexes are shaped for the expected queries: a user's newest resumes, and a user's best new matches (`user_id, status, score DESC`).
+5. **`job_matches.status` is triage, not the application pipeline.** Its values are `new | saved | applied | dismissed`. The Saved → Applied → OA → Interview → Offer/Rejected pipeline gets its own `applications` table in Step 4.
+6. **`sessions` exists, but email/password login will use JWT sessions.** Auth.js's Credentials provider can't use database sessions. The table is kept so the standard adapter works unchanged, for example for OAuth-only setups. `password_hash` is added in Step 3.
+7. **Local development uses `drizzle-kit push`, and migrations are still generated and committed.** `pnpm db:generate` writes SQL to `frontend/drizzle/`. CI checks this in two ways:
+   - **Drift check:** regenerating must produce no new files, so `schema.ts` and the committed SQL always match.
+   - **Apply check:** the committed SQL is applied to a real Postgres 16 container.
+
+### Tradeoffs we accept
+- `push` doesn't record which migrations were applied. Local databases set up with `push` would need resetting (or baselining) before switching to `drizzle-kit migrate`.
+- Table definitions will exist in both TypeScript and Python once FastAPI reads them (from Step 6). A test will keep them in step.
+- Text user ids are slightly larger than `uuid`, which doesn't matter at this scale.
+
+### Revisit when
+- **Before the first deployment:** switch shared databases from `push` to `drizzle-kit migrate` (so applied migrations are tracked), and run it as a deploy step.
+- **If job volume grows large:** partition `jobs` or prune stale postings.

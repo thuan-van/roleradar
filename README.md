@@ -6,7 +6,7 @@ A job application tracker and resume matcher for new-grad software engineers.
 - **Match** your resume against a job description and get a 0–100 score, the skills you match, the keywords you're missing, and two resume bullet suggestions.
 - **Discover** new SWE and intern roles automatically from the public Greenhouse and Lever job boards of companies you watch.
 
-> **Status:** early development. Step 1 is done: the repo scaffold, health checks for both services, a system status page, and CI. The database, auth, tracker UI, matching and ingestion are not built yet.
+> **Status:** early development. Steps 1–2 are done: the repo scaffold, CI, the PostgreSQL schema (Drizzle), and health checks that verify live database connectivity from both services. Auth, the tracker UI, matching and ingestion are not built yet.
 
 ## Architecture
 
@@ -31,16 +31,21 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 ```
 roleradar/
 ├── frontend/                 # Next.js 15 App Router + TypeScript + Tailwind (pnpm)
-│   └── src/
-│       ├── app/page.tsx              # system status page
-│       ├── app/api/health/route.ts   # GET /api/health (frontend + backend)
-│       └── lib/health.ts             # shared, server-only health check
+│   ├── src/
+│   │   ├── app/page.tsx              # system status page
+│   │   ├── app/api/health/route.ts   # GET /api/health (frontend + database + backend)
+│   │   ├── db/schema.ts              # Drizzle schema: single source of truth for all tables
+│   │   ├── db/index.ts               # server-only Drizzle client (postgres.js)
+│   │   └── lib/health.ts             # shared, server-only health check
+│   ├── drizzle/                      # generated SQL migrations (committed)
+│   └── drizzle.config.ts
 ├── backend/                  # Python 3.11+ FastAPI service
 │   ├── app/
 │   │   ├── main.py           # app factory
 │   │   ├── config.py         # settings from environment
+│   │   ├── db.py             # SQLAlchemy engine + database health check (no migrations)
 │   │   └── api/health.py     # GET /health
-│   └── tests/
+│   └── tests/                # unit tests + integration/ (need PostgreSQL)
 ├── .github/workflows/ci.yml  # lint + tests for both services
 ├── docker-compose.yml        # local PostgreSQL 16
 ├── README.md
@@ -49,29 +54,63 @@ roleradar/
 
 ## Local development
 
-### Database (used from Step 2 onward)
+### 1. PostgreSQL 16
 
-Requires Docker.
+Use either option. Both apps read a plain `DATABASE_URL` such as `postgresql://user:pass@localhost:5432/roleradar`.
+
+**Homebrew**
+
+```bash
+brew install postgresql@16 && brew services start postgresql@16
+createdb roleradar
+# DATABASE_URL=postgresql://postgres@localhost:5432/roleradar
+# (use your macOS username instead of "postgres" if that role doesn't exist)
+```
+
+**Docker**
 
 ```bash
 cp .env.example .env          # optional: override the default credentials
 docker compose up -d db       # postgres:16 on localhost:5432, data kept in the roleradar_pgdata volume
 docker compose ps             # wait until the status shows "healthy"
+# DATABASE_URL=postgresql://roleradar:roleradar@localhost:5432/roleradar
 ```
 
-### Backend
+### 2. Database schema
+
+The schema lives in [`frontend/src/db/schema.ts`](frontend/src/db/schema.ts) and is managed with Drizzle Kit.
+
+```bash
+cd frontend
+cp .env.example .env.local    # then set DATABASE_URL (and BACKEND_URL)
+pnpm install
+pnpm db:push                  # create/update the tables in your local database
+```
+
+| Script | What it does |
+|---|---|
+| `pnpm db:generate` | Write a SQL migration to `drizzle/` from changes in `schema.ts` (commit it) |
+| `pnpm db:push` | Apply `schema.ts` directly to the database in `DATABASE_URL` (local development) |
+| `pnpm db:studio` | Browse the database in Drizzle Studio |
+
+Tables: `users`, `accounts`, `sessions`, `verification_tokens` (the Auth.js adapter set), plus `resumes`, `jobs` and `job_matches`. The reasons behind the design are in [DECISIONS.md](DECISIONS.md) (ADR-003).
+
+### 3. Backend
 
 Requires Python 3.11+.
 
 ```bash
 cd backend
+cp .env.example .env               # then set DATABASE_URL (same URL as the frontend)
 python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 
 uvicorn app.main:app --reload      # http://localhost:8000
-curl http://localhost:8000/health  # {"status":"ok","version":"0.1.0"}
+curl http://localhost:8000/health  # {"status":"ok","version":"0.1.0","database":"ok"}
 ```
+
+`/health` returns **200** when PostgreSQL answers `SELECT 1`. Otherwise it returns **503** with `"status":"degraded"` and `"database":"down"` (or `"not_configured"`).
 
 Interactive API docs are served at http://localhost:8000/docs.
 
@@ -79,22 +118,27 @@ Backend tests and linting:
 
 ```bash
 cd backend
-pytest
+pytest              # tests marked `db` run only when DATABASE_URL is configured, otherwise they're skipped
 ruff check .
 ruff format --check .
 ```
 
-### Frontend
+### 4. Frontend
 
 Requires Node.js 20+ and pnpm (the version is pinned in `frontend/package.json`; with Corepack, `corepack pnpm …` works without a global install).
 
 ```bash
 cd frontend
-cp .env.example .env.local    # BACKEND_URL=http://localhost:8000
-pnpm install
 pnpm dev                      # http://localhost:3000 shows system status
-curl http://localhost:3000/api/health   # 200 when both services are up, 503 if the backend is down
+curl http://localhost:3000/api/health
 ```
+
+`/api/health` checks three things in parallel:
+- **frontend:** always `ok`.
+- **database:** `select 1` from the Next.js server.
+- **backend:** the FastAPI `/health`. It's `degraded` when FastAPI is reachable but its database is down, and `down` when FastAPI is unreachable.
+
+It returns 200 only when everything is `ok`, and 503 otherwise. The home page shows the same status.
 
 Frontend checks: `pnpm lint`, `pnpm typecheck`, `pnpm build`.
 
@@ -102,13 +146,13 @@ Frontend checks: `pnpm lint`, `pnpm typecheck`, `pnpm build`.
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request, with two parallel jobs:
 
-- **Backend:** `ruff check`, `ruff format --check`, `pytest` on Python 3.11.
-- **Frontend:** `pnpm lint`, `pnpm typecheck`, `pnpm build` on Node 24.
+- **Backend:** `ruff check`, `ruff format --check`, then `pytest` on Python 3.11, against a `postgres:16` service container. The committed migrations in `frontend/drizzle/` are applied to that container first, which proves they run on a real database.
+- **Frontend:** `pnpm lint`, `pnpm typecheck`, a **schema drift check** (`pnpm db:generate` must produce no new files), then `pnpm build` on Node 24. The build needs no database.
 
 ## Roadmap
 
 1. ✅ Repo scaffold, health checks, status page, CI, docs
-2. PostgreSQL schema + Drizzle migrations
+2. ✅ PostgreSQL schema (Drizzle), live database health checks
 3. Auth (Auth.js: email/password + GitHub)
 4. Application pipeline dashboard
 5. Matching core (deterministic scorer)

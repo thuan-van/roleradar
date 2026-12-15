@@ -4,21 +4,32 @@ import { getSystemHealth, type ServiceHealth } from "@/lib/health";
 
 export const dynamic = "force-dynamic";
 
+const BADGE_STYLES: Record<ServiceHealth["status"], { label: string; pill: string; dot: string }> = {
+  ok: {
+    label: "Operational",
+    pill: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+    dot: "bg-emerald-500",
+  },
+  degraded: {
+    label: "Degraded",
+    pill: "bg-amber-50 text-amber-800 ring-amber-200",
+    dot: "bg-amber-500",
+  },
+  down: {
+    label: "Down",
+    pill: "bg-red-50 text-red-700 ring-red-200",
+    dot: "bg-red-500",
+  },
+};
+
 function StatusBadge({ status }: { status: ServiceHealth["status"] }) {
-  const ok = status === "ok";
+  const style = BADGE_STYLES[status];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${
-        ok
-          ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
-          : "bg-red-50 text-red-700 ring-1 ring-red-200"
-      }`}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ${style.pill}`}
     >
-      <span
-        aria-hidden
-        className={`h-1.5 w-1.5 rounded-full ${ok ? "bg-emerald-500" : "bg-red-500"}`}
-      />
-      {ok ? "Operational" : "Down"}
+      <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
+      {style.label}
     </span>
   );
 }
@@ -27,10 +38,12 @@ function ServiceRow({
   name,
   description,
   health,
+  details = [],
 }: {
   name: string;
   description: string;
   health: ServiceHealth;
+  details?: (string | undefined)[];
 }) {
   return (
     <li className="flex items-start justify-between gap-4 py-4">
@@ -41,6 +54,7 @@ function ServiceRow({
           {[
             health.version && `v${health.version}`,
             health.latencyMs !== undefined && `${health.latencyMs} ms`,
+            ...details,
             health.error,
           ]
             .filter(Boolean)
@@ -54,7 +68,7 @@ function ServiceRow({
 
 export default async function Home() {
   const health = await getSystemHealth();
-  const { frontend, backend } = health.services;
+  const { frontend, database, backend } = health.services;
   const allOk = health.status === "ok";
 
   return (
@@ -70,7 +84,7 @@ export default async function Home() {
         <div className="flex items-center justify-between border-b border-neutral-100 py-4">
           <h2 className="font-semibold text-neutral-900">System status</h2>
           <span
-            className={`text-sm font-medium ${allOk ? "text-emerald-700" : "text-red-700"}`}
+            className={`text-sm font-medium ${allOk ? "text-emerald-700" : "text-amber-700"}`}
           >
             {allOk ? "All systems operational" : "Degraded"}
           </span>
@@ -82,9 +96,15 @@ export default async function Home() {
             health={frontend}
           />
           <ServiceRow
+            name="Database"
+            description="PostgreSQL, queried by the Next.js server"
+            health={database}
+          />
+          <ServiceRow
             name="Backend"
             description={`FastAPI service: matching + ingestion (${backend.url})`}
             health={backend}
+            details={[backend.database && `DB: ${backend.database}`]}
           />
         </ul>
       </section>

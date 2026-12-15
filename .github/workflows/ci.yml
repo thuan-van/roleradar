@@ -18,6 +18,23 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: roleradar_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d roleradar_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Enables the @pytest.mark.db integration tests (skipped when unset).
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/roleradar_test
     steps:
       - uses: actions/checkout@v4
 
@@ -36,8 +53,16 @@ jobs:
       - name: Ruff format check
         run: ruff format --check .
 
+      - name: Apply Drizzle migrations to the test database
+        # Proves the committed SQL in frontend/drizzle/ applies cleanly on PostgreSQL 16.
+        run: |
+          for f in ../frontend/drizzle/*.sql; do
+            echo "Applying $f"
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f "$f"
+          done
+
       - name: Pytest
-        run: pytest
+        run: pytest -rs
 
   frontend:
     name: Frontend (lint + tsc + build)
@@ -66,6 +91,16 @@ jobs:
 
       - name: Type check
         run: pnpm typecheck
+
+      - name: Schema drift check
+        # Fails if src/db/schema.ts changed without committing the generated migration.
+        run: |
+          pnpm db:generate
+          if [ -n "$(git status --porcelain -- drizzle)" ]; then
+            echo "::error::frontend/drizzle is out of date. Run 'pnpm db:generate' and commit the result."
+            git status --porcelain -- drizzle
+            exit 1
+          fi
 
       - name: Build
         run: pnpm build
