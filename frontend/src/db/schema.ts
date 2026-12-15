@@ -29,6 +29,8 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import type { MatchBreakdown } from "../lib/matching/report";
+
 const createdAt = () =>
   timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow();
 
@@ -262,6 +264,41 @@ export const applicationEvents = pgTable(
   (t) => [index("application_events_application_created_idx").on(t.applicationId, t.createdAt)],
 );
 
+/**
+ * Scores of a resume against a job description the user pasted. Separate from job_matches, which
+ * points to postings shared by all users: pasted text is private. Reports link to an application
+ * but never change it. See DECISIONS.md, ADR-008.
+ */
+export const matchReports = pgTable(
+  "match_reports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    resumeId: uuid("resume_id")
+      .notNull()
+      .references(() => resumes.id, { onDelete: "cascade" }),
+    applicationId: uuid("application_id").references(() => applications.id, {
+      onDelete: "set null",
+    }),
+    jobTitle: text("job_title"),
+    jobDescription: text("job_description").notNull(),
+    score: smallint("score").notNull(),
+    breakdown: jsonb("breakdown").$type<MatchBreakdown>().notNull(),
+    /** SCORING_VERSION in backend/app/matching/score.py when this was scored. */
+    scoringVersion: text("scoring_version").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check("match_reports_score_range", sql`${t.score} BETWEEN 0 AND 100`),
+    check("match_reports_job_title_length", sql`char_length(${t.jobTitle}) BETWEEN 1 AND 200`),
+    index("match_reports_user_created_idx").on(t.userId, t.createdAt.desc()),
+    index("match_reports_resume_id_idx").on(t.resumeId),
+    index("match_reports_application_id_idx").on(t.applicationId),
+  ],
+);
+
 // ---------------------------------------------------------------------------
 // Relations (for the relational query API: db.query.users.findMany({ with: ... }))
 // ---------------------------------------------------------------------------
@@ -272,6 +309,7 @@ export const usersRelations = relations(users, ({ many }) => ({
   resumes: many(resumes),
   jobMatches: many(jobMatches),
   applications: many(applications),
+  matchReports: many(matchReports),
 }));
 
 export const accountsRelations = relations(accounts, ({ one }) => ({
@@ -285,6 +323,7 @@ export const sessionsRelations = relations(sessions, ({ one }) => ({
 export const resumesRelations = relations(resumes, ({ one, many }) => ({
   user: one(users, { fields: [resumes.userId], references: [users.id] }),
   jobMatches: many(jobMatches),
+  matchReports: many(matchReports),
 }));
 
 export const jobsRelations = relations(jobs, ({ many }) => ({
@@ -301,6 +340,16 @@ export const applicationsRelations = relations(applications, ({ one, many }) => 
   user: one(users, { fields: [applications.userId], references: [users.id] }),
   job: one(jobs, { fields: [applications.jobId], references: [jobs.id] }),
   events: many(applicationEvents),
+  matchReports: many(matchReports),
+}));
+
+export const matchReportsRelations = relations(matchReports, ({ one }) => ({
+  user: one(users, { fields: [matchReports.userId], references: [users.id] }),
+  resume: one(resumes, { fields: [matchReports.resumeId], references: [resumes.id] }),
+  application: one(applications, {
+    fields: [matchReports.applicationId],
+    references: [applications.id],
+  }),
 }));
 
 export const applicationEventsRelations = relations(applicationEvents, ({ one }) => ({
@@ -329,3 +378,4 @@ export type MatchStatus = (typeof matchStatus.enumValues)[number];
 export type Application = typeof applications.$inferSelect;
 export type ApplicationEvent = typeof applicationEvents.$inferSelect;
 export type ApplicationStatus = (typeof applicationStatus.enumValues)[number];
+export type MatchReport = typeof matchReports.$inferSelect;
