@@ -43,6 +43,13 @@
       "when": 1797366428609,
       "tag": "0005_bullet_suggestions",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797371360705,
+      "tag": "0006_job_boards",
+      "breakpoints": true
     }
   ]
 }

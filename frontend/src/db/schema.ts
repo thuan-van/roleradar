@@ -155,6 +155,55 @@ export const resumes = pgTable(
 );
 
 /**
+ * Company job boards on Greenhouse or Lever. Shared: postings are public and large, so each board
+ * is fetched and stored once. Who follows it is in tracked_boards. See DECISIONS.md, ADR-010.
+ */
+export const jobBoards = pgTable(
+  "job_boards",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    source: jobSource("source").notNull(),
+    /** The company's name in the provider's URLs. Lowercase for Greenhouse, which ignores case. */
+    token: text("token").notNull(),
+    company: text("company").notNull(),
+    /** Null when no postings are stored: never synced, or pruned after the last user left. */
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true, mode: "date" }),
+    /** Nobody may sync the board before this time. */
+    nextSyncAt: timestamp("next_sync_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+    /** Error code of the latest sync; null if it worked. */
+    lastError: text("last_error"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check("job_boards_token_format", sql`${t.token} ~ '^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$'`),
+    check("job_boards_company_length", sql`char_length(${t.company}) BETWEEN 1 AND 200`),
+    uniqueIndex("job_boards_source_token_key").on(t.source, t.token),
+  ],
+);
+
+/** The boards a user follows. A user can see a posting only through one of these rows. */
+export const trackedBoards = pgTable(
+  "tracked_boards",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    boardId: uuid("board_id")
+      .notNull()
+      .references(() => jobBoards.id, { onDelete: "cascade" }),
+    /** A paused board isn't synced for this user. Its postings stay visible. */
+    isPaused: boolean("is_paused").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.boardId] }),
+    index("tracked_boards_board_id_idx").on(t.boardId),
+  ],
+);
+
+/**
  * Job postings ingested from public ATS job boards. Global (not per-user): a posting is
  * stored once no matter how many users watch the company; per-user state lives in job_matches.
  */
@@ -164,13 +213,17 @@ export const jobs = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     externalId: text("external_id").notNull(),
     source: jobSource("source").notNull(),
+    boardId: uuid("board_id").references(() => jobBoards.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
     company: text("company").notNull(),
+    department: text("department"),
     location: text("location"),
     remote: boolean("remote").notNull().default(false),
     description: text("description"),
     url: text("url").notNull(),
     postedAt: timestamp("posted_at", { withTimezone: true, mode: "date" }),
+    /** When a sync found the posting gone from its board. Null while it's open. */
+    closedAt: timestamp("closed_at", { withTimezone: true, mode: "date" }),
     createdAt: createdAt(),
   },
   (t) => [
@@ -178,6 +231,7 @@ export const jobs = pgTable(
     uniqueIndex("jobs_source_external_id_key").on(t.source, t.externalId),
     index("jobs_posted_at_idx").on(t.postedAt.desc()),
     index("jobs_company_idx").on(t.company),
+    index("jobs_board_posted_idx").on(t.boardId, t.postedAt.desc()),
   ],
 );
 
@@ -357,6 +411,7 @@ export const usersRelations = relations(users, ({ many }) => ({
   jobMatches: many(jobMatches),
   applications: many(applications),
   matchReports: many(matchReports),
+  trackedBoards: many(trackedBoards),
 }));
 
 export const accountsRelations = relations(accounts, ({ one }) => ({
@@ -373,7 +428,18 @@ export const resumesRelations = relations(resumes, ({ one, many }) => ({
   matchReports: many(matchReports),
 }));
 
-export const jobsRelations = relations(jobs, ({ many }) => ({
+export const jobBoardsRelations = relations(jobBoards, ({ many }) => ({
+  jobs: many(jobs),
+  trackedBoards: many(trackedBoards),
+}));
+
+export const trackedBoardsRelations = relations(trackedBoards, ({ one }) => ({
+  user: one(users, { fields: [trackedBoards.userId], references: [users.id] }),
+  board: one(jobBoards, { fields: [trackedBoards.boardId], references: [jobBoards.id] }),
+}));
+
+export const jobsRelations = relations(jobs, ({ one, many }) => ({
+  board: one(jobBoards, { fields: [jobs.boardId], references: [jobBoards.id] }),
   jobMatches: many(jobMatches),
 }));
 
@@ -429,6 +495,7 @@ export type Account = typeof accounts.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
 export type Resume = typeof resumes.$inferSelect;
 export type NewResume = typeof resumes.$inferInsert;
+export type JobBoard = typeof jobBoards.$inferSelect;
 export type Job = typeof jobs.$inferSelect;
 export type NewJob = typeof jobs.$inferInsert;
 export type JobMatch = typeof jobMatches.$inferSelect;
