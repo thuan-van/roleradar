@@ -138,9 +138,17 @@ export const resumes = pgTable(
       .$type<string[]>()
       .notNull()
       .default(sql`'[]'::jsonb`),
+    /** The resume used for job matching. A user with any resumes has exactly one active. */
+    isActive: boolean("is_active").notNull().default(false),
     createdAt: createdAt(),
   },
-  (t) => [index("resumes_user_id_created_at_idx").on(t.userId, t.createdAt.desc())],
+  (t) => [
+    check("resumes_file_name_length", sql`char_length(${t.fileName}) BETWEEN 1 AND 255`),
+    index("resumes_user_id_created_at_idx").on(t.userId, t.createdAt.desc()),
+    uniqueIndex("resumes_one_active_per_user_key")
+      .on(t.userId)
+      .where(sql`${t.isActive}`),
+  ],
 );
 
 /**
