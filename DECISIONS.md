@@ -575,3 +575,37 @@ Using the app with a real resume and 10 live boards gave a poor feed. Technical 
 - **There is outcome data**, such as which applications got interviews: set the multipliers from it.
 - **Experienced people use the app:** let users choose their own level and default filters.
 - **Wrong titles are reported often:** use the department as well, which boards already provide.
+
+---
+
+## ADR-017: A US feed, sync all, and scoring driven by the browser
+
+**Date:** 2026-12-16 · **Status:** Accepted · **Changes:** syncing one board at a time (ADR-010), 100 scores per click (ADR-011), the default feed (ADR-016)
+
+### Context
+Using the app with 12 real boards showed more friction. Each board had to be synced by hand, and scoring took many clicks of 100. Of 137 early-career engineering postings, 52 were abroad. Going back from a posting lost the filters, the page and the place in the list. About 590 of 4,291 postings named no place at all: Cloudflare writes "Hybrid" and Stripe sometimes "N/A".
+
+### Decisions
+1. **FastAPI works out whether a posting is in the US and in English when a board is fetched**, and both are stored with the posting, like the level (ADR-016). Each can be unknown.
+2. **Location is decided by lists of names, and any US place is enough.** A two-letter state code counts for less than a foreign name, so "Toronto, CA" isn't California. If the location names no place, Greenhouse's offices or Lever's country decide, and the offices are shown with it.
+3. **A posting isn't in English if 20% of its letters aren't Latin, or 6% of its words are common words of one of seven other languages.** The closest real postings were at 21% and 9.6% on one side, and 0% and 2.8% on the other. A half-French posting counts as not in English.
+4. **The feed hides these postings by default, and scores don't change.** A lower score would mix two questions, whether you fit and whether you could take the job, and would make every score outdated. Unknown postings are shown, because hiding a good job is worse than showing a foreign one.
+5. **"Remote" has one meaning for both providers:** Lever's workplace type, or "remote" or "distributed" in the location. With US only on, remote jobs tied to another country stay hidden.
+6. **"Sync all" is a loop in the browser over the existing sync.** Each request stays short, and the 15-minute wait still applies per board. FastAPI now allows 30 downloads a minute per user instead of 10, since a user can follow 20 boards. It's still one at a time.
+7. **Scoring is also a loop in the browser, of up to 40 postings per request.** It lives in the layout, so it survives moving between pages. It's a route and not a server action, because a page runs its actions one at a time and saving a posting would have to wait.
+8. **Syncing or changing the resume scores only early-career engineering postings, including those abroad.** The button scores everything. The list is refreshed once, at the end, so it doesn't move while it's being read.
+9. **Outdated scores are marked by comparing them with a copy of the scoring version in the frontend.** A test keeps the copy right. Asking FastAPI would mean waking it for every page view.
+10. **The place in the list is kept in the tab's session storage**, not in the posting's URL, which people share.
+
+### Tradeoffs we accept
+- Closing the tab ends scoring. The next trigger or scheduled run does the rest.
+- Towns that aren't in the lists are unknown, so postings there are shown.
+- "In the US" is about the place. It says nothing about visas or work authorization.
+- Stored postings aren't classified until their board's next sync. On a paused board that never comes.
+- Deleting the active resume doesn't start scoring for the one that takes its place.
+- The outdated mark can be wrong for a few minutes while only one of the two services has been updated.
+
+### Revisit when
+- **People outside the US use the app:** let users choose their countries.
+- **Wrong places are reported often:** use a real place database.
+- **Scoring has to finish without an open tab:** add a job queue.

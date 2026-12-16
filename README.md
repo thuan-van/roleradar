@@ -6,7 +6,7 @@ A job application tracker and resume matcher for new-grad software engineers.
 - **Match** your resume against a job description and get a 0–100 score and the reasons for it: skills you match, skills you're missing, keywords, role fit and seniority. Then get AI suggestions for rewording bullets you already have.
 - **Discover** roles from the public Greenhouse and Lever job boards of companies you follow, ranked by how well they match you, with early-career engineering roles first. Apply on the company's site, save or score one in a click.
 
-> **Status:** early development. Steps 1–14 are done: the repo scaffold, CI, the PostgreSQL schema (Drizzle), live health checks, authentication (email/password, optional GitHub), the application pipeline dashboard, resume upload with text extraction, resume matching, AI bullet suggestions, job board syncing, scheduled syncing with a ranked feed, everything needed to [deploy it for free](#deployment), [rate limits](#rate-limits) on sign-up, login and resume uploads, [demo data](#try-it-with-demo-data), and a feed that [knows seniority and role type](#how-matching-works). It hasn't been deployed yet.
+> **Status:** early development. Steps 1–15 are done: the repo scaffold, CI, the PostgreSQL schema (Drizzle), live health checks, authentication (email/password, optional GitHub), the application pipeline dashboard, resume upload with text extraction, resume matching, AI bullet suggestions, job board syncing, scheduled syncing with a ranked feed, everything needed to [deploy it for free](#deployment), [rate limits](#rate-limits) on sign-up, login and resume uploads, [demo data](#try-it-with-demo-data), a feed that [knows seniority and role type](#how-matching-works), and [syncing, scoring and browsing](#scheduled-syncing-and-the-ranked-feed) that need fewer clicks. It hasn't been deployed yet.
 
 ## Architecture
 
@@ -138,7 +138,7 @@ pnpm db:push                  # create/update the tables in your local database
 | `pnpm db:seed` | Create or reset the [demo account](#try-it-with-demo-data) |
 | `pnpm db:studio` | Browse the database in Drizzle Studio |
 
-Tables: `users`, `accounts`, `sessions`, `verification_tokens` (the Auth.js adapter set), plus `resumes`, `job_boards` and `jobs` (postings, shared by all users), `tracked_boards` (who follows which board), `job_matches` (how each posting scores against a user's active resume), `cron_locks` (stops scheduled runs from overlapping), `rate_limits` (counts login, sign-up and upload attempts), `applications`, `application_events` (status history), `match_reports` (scores against pasted job descriptions), `bullet_suggestions` (the saved suggestions for a report) and `llm_requests` (counts AI generations for the daily limit). Tracked applications are deliberately independent of job matches and resumes. Only a resume's extracted text is stored, not the PDF. The reasons behind the design are in [DECISIONS.md](DECISIONS.md) (ADR-003, ADR-006, ADR-007, ADR-008, ADR-009, ADR-010, ADR-011, ADR-013 and ADR-014).
+Tables: `users`, `accounts`, `sessions`, `verification_tokens` (the Auth.js adapter set), plus `resumes`, `job_boards` and `jobs` (postings, shared by all users), `tracked_boards` (who follows which board), `job_matches` (how each posting scores against a user's active resume), `cron_locks` (stops scheduled runs from overlapping), `rate_limits` (counts login, sign-up and upload attempts), `applications`, `application_events` (status history), `match_reports` (scores against pasted job descriptions), `bullet_suggestions` (the saved suggestions for a report) and `llm_requests` (counts AI generations for the daily limit). Tracked applications are deliberately independent of job matches and resumes. Only a resume's extracted text is stored, not the PDF. The reasons behind the design are in [DECISIONS.md](DECISIONS.md) (ADR-003, ADR-006, ADR-007, ADR-008, ADR-009, ADR-010, ADR-011, ADR-013, ADR-014 and ADR-017).
 
 ### 3. Backend
 
@@ -264,18 +264,22 @@ The checks are in [`backend/app/suggestions/grounding.py`](backend/app/suggestio
 
 Follow companies at `/jobs/boards`: pick one of 15 popular ones, or paste a Greenhouse or Lever board URL such as `https://boards.greenhouse.io/stripe` or `https://jobs.lever.co/palantir`, or just its slug (`stripe`). A company's own careers page and Workday, Ashby or LinkedIn links don't work. Postings appear at `/jobs`, where you can search, filter, apply on the company's site, save one to your applications or score your resume against it. No API key is needed.
 
-- **Syncing** happens on a schedule if you set it up (below), or when you click Sync. A board can be synced every 15 minutes, whoever asks. Postings that have left the board are marked closed, not deleted. A failed sync changes no postings.
+- **Syncing** happens on a schedule if you set it up (below), or when you click **Sync** on a board or **Sync all boards**, which goes through them one by one and skips paused ones. A board can be synced every 15 minutes, whoever asks. Postings that have left the board are marked closed, not deleted. A failed sync changes no postings.
 - **Postings are shared, what you do with them is private.** Each board is stored once, and you see only the boards you follow. When a board's last follower removes it, its postings are deleted, except any saved to an application.
 - **Only two hosts are ever contacted:** `boards-api.greenhouse.io` and `api.lever.co`. A pasted link is used only to read the company's name from it.
 - **Limits:** 20 boards per user, 100 across the app, and 2,000 postings per board. These are in [`result.ts`](frontend/src/lib/boards/result.ts) and [`normalize.py`](backend/app/boards/normalize.py).
+
+- **Location and language** are worked out when a board is synced. A posting counts as in the US if any of its places is. If the location only says "Hybrid" or "N/A", Greenhouse's offices or Lever's country are used. The place names are in [`region.py`](backend/app/boards/region.py), and the language rules in [`language.py`](backend/app/boards/language.py).
 
 The popular companies are listed in [`presets.ts`](frontend/src/lib/boards/presets.ts). If one changes provider, adding it says the board wasn't found.
 
 ### Scheduled syncing and the ranked feed
 
-Open postings are scored against your active resume by the same rules as a match report, never by an LLM. `/jobs` lists the highest match first. It opens on engineering roles for interns, new grads and entry level, with one-click toggles for **Mid-level**, **Senior / Staff+**, **Non-engineering** and **Remote only**. It says how many postings the first three hide. Postings stored before levels existed are always shown, until their board's next sync works out their level.
+Open postings are scored against your active resume by the same rules as a match report, never by an LLM. `/jobs` lists the highest match first. It opens on engineering roles for interns, new grads and entry level, with one-click toggles for **Mid-level**, **Senior / Staff+**, **Non-engineering** and **Remote**. **US only** is on at first, and hides postings that are abroad or not in English. The page says how many postings are hidden, with links to show them. A posting whose level, place or language isn't known is always shown. For postings stored before these rules existed, that lasts until their board's next sync.
 
-**Score new and outdated postings** scores up to 100 at once without waiting for the schedule. Scores from older rules are replaced first, then early-career engineering postings are scored, then the rest. Postings that name only one or two skills are marked "limited info" and listed after the others, and postings that name none get no score.
+Early-career engineering postings are scored by themselves after you sync or follow a board, or upload or switch your resume. **Score new and outdated postings** scores everything that's left: outdated scores first, then early-career engineering postings, then the rest. Progress shows under the header, with a Stop button. Scoring goes on while you move between pages, but closing the tab ends it, and the next scheduled run does the rest.
+
+A score marked "outdated, rescore" comes from older rules, or from before the posting's text changed. Postings that name only one or two skills are marked "limited info" and listed after the others, and postings that name none get no score.
 
 [`sync-boards.yml`](.github/workflows/sync-boards.yml) runs every 6 hours. It calls `POST /api/internal/cron/sync-boards` until nothing is left, up to 10 times. Each call:
 
@@ -481,3 +485,4 @@ After the first few scheduled runs, look at how long each call takes in the work
 12. ✅ Rate limits on resume uploads
 13. ✅ Demo data: `pnpm db:seed`
 14. ✅ Seniority and role type in scoring, a feed for early-career engineers, and apply links
+15. ✅ Sync all boards, automatic scoring, a US-only feed, and page and scroll navigation
