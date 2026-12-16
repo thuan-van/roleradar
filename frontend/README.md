@@ -12,7 +12,7 @@ pnpm dev                     # http://localhost:3000
 |---|---|
 | `pnpm dev` | Dev server |
 | `pnpm lint` | ESLint |
-| `pnpm typecheck` | `tsc --noEmit` |
+| `pnpm typecheck` | `next typegen`, then `tsc --noEmit`. The first creates the types for images and routes, which Git ignores |
 | `pnpm test` | Unit tests (Vitest) |
 | `pnpm test:db` | Query tests against PostgreSQL; needs a `roleradar_test` database |
 | `pnpm build` | Production build |
