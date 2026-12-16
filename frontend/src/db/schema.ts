@@ -423,6 +423,21 @@ export const cronLocks = pgTable("cron_locks", {
   lockedUntil: timestamp("locked_until", { withTimezone: true, mode: "date" }).notNull(),
 });
 
+/**
+ * Counts login and sign-up attempts. One row per counter, reused once it expires. The key is
+ * hashed, because it stands for an IP address or an email. See DECISIONS.md, ADR-013.
+ */
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    key: text("key").primaryKey(),
+    count: integer("count").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull(),
+  },
+  // Finds expired rows to delete.
+  (t) => [index("rate_limits_expires_at_idx").on(t.expiresAt)],
+);
+
 // ---------------------------------------------------------------------------
 // Relations (for the relational query API: db.query.users.findMany({ with: ... }))
 // ---------------------------------------------------------------------------

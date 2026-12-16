@@ -57,6 +57,13 @@
       "when": 1797374730113,
       "tag": "0007_scheduled_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797385301393,
+      "tag": "0008_rate_limits",
+      "breakpoints": true
     }
   ]
 }
