@@ -13,7 +13,7 @@ import {
   suggestionsResultSchema,
   UNAVAILABLE,
 } from "@/lib/suggestions/suggestions";
-import { backendFetch } from "@/server/backend-client";
+import { backendFetch, wakeBackend } from "@/server/backend-client";
 import {
   finishRequest,
   releaseRequest,
@@ -87,6 +87,8 @@ export async function generateSuggestionsAction(reportId: string): Promise<Gener
     const breakdown = breakdownSchema.safeParse(report.breakdown);
     if (!breakdown.success) return { error: OLD_REPORT };
 
+    // Before reserving: a server that's asleep must not use up one of the day's generations.
+    if (!(await wakeBackend())) return { error: UNAVAILABLE };
     const reserved = await reserveRequest(user.id);
     if ("problem" in reserved) {
       return reserved.problem === "running"

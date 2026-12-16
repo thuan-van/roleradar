@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { parseBoard } from "@/lib/boards/input";
 import { boardErrorMessage, MAX_TRACKED_BOARDS } from "@/lib/boards/result";
-import { backendFetch } from "@/server/backend-client";
+import { backendFetch, wakeBackend } from "@/server/backend-client";
 import { fetchBoard, logFailure, syncClaimedBoard } from "@/server/board-sync";
 import {
   claimSync,
@@ -34,6 +34,8 @@ const PROBLEMS = {
 const idSchema = z.uuid();
 
 async function sync(userId: string, boardId: string): Promise<BoardActionResult> {
+  // Before claiming: a claimed board can't be synced again for a minute.
+  if (!(await wakeBackend())) return { error: boardErrorMessage(null) };
   const claim = await claimSync(userId, boardId);
   if ("problem" in claim) {
     if (claim.problem === "too_soon") {
@@ -64,6 +66,7 @@ export async function addBoardAction(input: {
       await sync(user.id, added.id).catch((error) => logFailure("Syncing a new board", error));
     }
     if (!added) {
+      if (!(await wakeBackend())) return { error: boardErrorMessage(null) };
       const result = await fetchBoard(ref, backendFetch);
       if ("code" in result) return { error: boardErrorMessage(result.code) };
       added = await trackFetchedBoard(user.id, ref, result);

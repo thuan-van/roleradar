@@ -4,15 +4,19 @@ import { Suspense } from "react";
 
 import { APPLICATION_STATUSES, STATUS_LABELS } from "@/lib/applications/status";
 import { type ApplicationCard, listApplications } from "@/server/applications";
-import { backendFetch } from "@/server/backend-client";
+import { backendFetch, wakeBackend } from "@/server/backend-client";
 import { requireUser } from "@/server/current-user";
 
 import { StatusSelect } from "../status-select";
 
 export const metadata: Metadata = { title: "Dashboard · RoleRadar" };
 
+/** Seconds. Waiting for FastAPI to wake (WAKE_MS in backend-client.ts), then the work itself. */
+export const maxDuration = 150;
+
 /** The user id FastAPI read from our signed token, or null if it couldn't confirm one. */
 async function fetchBackendUserId(): Promise<string | null> {
+  if (!(await wakeBackend())) return null;
   try {
     const res = await backendFetch("/api/v1/me");
     if (!res.ok) return null;

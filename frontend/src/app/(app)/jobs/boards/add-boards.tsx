@@ -5,6 +5,8 @@ import { type FormEvent, useState, useTransition } from "react";
 import { type BoardRef, SOURCE_LABELS } from "@/lib/boards/input";
 import { addBoardAction, type BoardActionResult } from "@/server/board-actions";
 
+import { WakingNote } from "../../waking-note";
+
 type Preset = BoardRef & { company: string; isFollowed: boolean };
 
 const INPUT =
@@ -92,6 +94,7 @@ export function AddBoards({ presets }: { presets: Preset[] }) {
         </button>
       </form>
 
+      {pending && <WakingNote />}
       <div aria-live="polite" className="text-sm">
         {pending && (
           <p className="mt-4 text-neutral-600">Fetching postings… this can take a few seconds.</p>

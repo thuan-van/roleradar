@@ -5,6 +5,8 @@ import { type FormEvent, useState, useTransition } from "react";
 import { MAX_UPLOAD_BYTES, TOO_LARGE } from "@/lib/resumes/upload";
 import { uploadResumeAction } from "@/server/resume-actions";
 
+import { WakingNote } from "../waking-note";
+
 export function UploadForm() {
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<{ error?: string; uploaded?: boolean }>({});
@@ -51,6 +53,7 @@ export function UploadForm() {
       >
         {pending ? "Reading resume…" : "Upload"}
       </button>
+      {pending && <WakingNote />}
       {result.error && (
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
           {result.error}

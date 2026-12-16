@@ -1,10 +1,11 @@
 /** Runs against a real PostgreSQL (`pnpm test:db`), which is wiped first. */
 import { eq, sql } from "drizzle-orm";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 
 import { getDb, schema } from "@/db";
-import { MAX_DAILY_GENERATIONS } from "@/lib/suggestions/suggestions";
+import { MAX_DAILY_GENERATIONS, UNAVAILABLE } from "@/lib/suggestions/suggestions";
 
+import { backendFetch, wakeBackend } from "./backend-client";
 import {
   finishRequest,
   getSuggestions,
@@ -15,6 +16,10 @@ import {
 } from "./bullet-suggestions";
 import { createMatchReport, deleteMatchReport, getMatchReport } from "./match-reports";
 import { createResume, deleteResume, getResume } from "./resumes";
+import { generateSuggestionsAction } from "./suggestion-actions";
+
+vi.mock("./backend-client", () => ({ backendFetch: vi.fn(), wakeBackend: vi.fn() }));
+vi.mock("./current-user", () => ({ requireUser: async () => ({ id: "alice" }) }));
 
 const ALICE = "alice";
 const BOB = "bob";
@@ -159,4 +164,12 @@ test("a request can be finished or given back only by its owner", async () => {
   const free = (await reserveRequest(ALICE)) as { id: string };
   await releaseRequest(ALICE, free.id);
   expect(await requests(ALICE)).toHaveLength(1);
+});
+
+test("a sleeping FastAPI doesn't use up a generation", async () => {
+  const { id } = await addReport(ALICE);
+  vi.mocked(wakeBackend).mockResolvedValue(false);
+  expect(await generateSuggestionsAction(id)).toEqual({ error: UNAVAILABLE });
+  expect(await requests(ALICE)).toEqual([]);
+  expect(backendFetch).not.toHaveBeenCalled();
 });

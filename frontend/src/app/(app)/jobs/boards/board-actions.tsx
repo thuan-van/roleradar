@@ -10,6 +10,7 @@ import {
 } from "@/server/board-actions";
 
 import { LocalTime } from "../../local-time";
+import { WakingNote } from "../../waking-note";
 
 const BUTTON = "text-sm text-neutral-600 underline hover:text-neutral-900 disabled:opacity-50";
 
@@ -73,6 +74,7 @@ export function BoardActions({
           Remove
         </button>
       </div>
+      {pending && <WakingNote />}
       <div aria-live="polite" className="mt-1 text-sm">
         {pending && <p className="text-neutral-600">Working…</p>}
         {!pending && result.message && <p className="text-emerald-700">{result.message}</p>}

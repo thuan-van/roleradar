@@ -7,6 +7,8 @@ import { useState, useTransition } from "react";
 import { saveJobAction } from "@/server/application-actions";
 import { scoreJobAction } from "@/server/match-actions";
 
+import { WakingNote } from "../waking-note";
+
 const BUTTON =
   "rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm text-neutral-900 hover:bg-neutral-100 disabled:opacity-60";
 
@@ -81,6 +83,7 @@ export function JobActions({
           {scoring ? "Scoring…" : "Score my resume"}
         </button>
       </div>
+      {scoring && <WakingNote />}
       {error && (
         <p role="alert" className="mt-2 max-w-60 text-sm text-red-700">
           {error}

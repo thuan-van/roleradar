@@ -11,6 +11,9 @@ import { ReportList } from "./report-list";
 
 export const metadata: Metadata = { title: "Match · RoleRadar" };
 
+/** Seconds. Waiting for FastAPI to wake (WAKE_MS in backend-client.ts), then the work itself. */
+export const maxDuration = 150;
+
 const CARD = "mt-6 rounded-xl border border-neutral-200 bg-white p-6 shadow-sm";
 
 export default async function MatchPage({

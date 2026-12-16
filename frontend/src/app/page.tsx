@@ -126,7 +126,7 @@ export default async function Home() {
           />
           <ServiceRow
             name="Backend"
-            description={`FastAPI service: matching + ingestion (${backend.url})`}
+            description="FastAPI service: matching + ingestion. Sleeps when idle, and takes about a minute to wake."
             health={backend}
             details={[backend.database && `DB: ${backend.database}`]}
           />

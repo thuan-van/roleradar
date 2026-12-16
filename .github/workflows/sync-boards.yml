@@ -59,10 +59,11 @@ jobs:
                 exit 0
                 ;;
               000 | 5??)
-                # The server may still be waking up.
+                # FastAPI sleeps when idle and takes about a minute to wake. Each call waits for
+                # it up to 25 seconds, so with the pauses this allows it about 4 minutes.
                 failures=$((failures + 1))
-                if [ "$failures" -ge 3 ]; then
-                  echo "::error::The app failed 3 times in a row (HTTP $code)."
+                if [ "$failures" -ge 5 ]; then
+                  echo "::error::The app failed 5 times in a row (HTTP $code)."
                   exit 1
                 fi
                 ;;

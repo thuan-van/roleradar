@@ -6,6 +6,8 @@ import { type FormEvent, useState, useTransition } from "react";
 import { MAX_TITLE_LENGTH, parseJob } from "@/lib/matching/input";
 import { scoreMatchAction } from "@/server/match-actions";
 
+import { WakingNote } from "../waking-note";
+
 const INPUT =
   "mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-neutral-900 outline-none focus:border-neutral-900";
 const LABEL = "block text-sm font-medium text-neutral-700";
@@ -81,6 +83,7 @@ export function MatchForm({
       >
         {pending ? "Scoring…" : "Score my resume"}
       </button>
+      {pending && <WakingNote />}
       {error && (
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
           {error}

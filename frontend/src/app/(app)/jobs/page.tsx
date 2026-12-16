@@ -15,6 +15,9 @@ import { ScorePostings } from "./score-postings";
 
 export const metadata: Metadata = { title: "Jobs · RoleRadar" };
 
+/** Seconds. Waiting for FastAPI to wake (WAKE_MS in backend-client.ts), then the work itself. */
+export const maxDuration = 150;
+
 const INPUT =
   "mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-neutral-900 outline-none focus:border-neutral-900";
 const LABEL = "block text-sm font-medium text-neutral-700";

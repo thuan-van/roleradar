@@ -12,7 +12,7 @@ import {
   TOO_LARGE,
   UNAVAILABLE,
 } from "@/lib/resumes/upload";
-import { backendFetch } from "@/server/backend-client";
+import { backendFetch, wakeBackend } from "@/server/backend-client";
 import { requireUser } from "@/server/current-user";
 import { activateResume, countResumes, createResume, deleteResume } from "@/server/resumes";
 
@@ -27,8 +27,8 @@ const UNEXPECTED = "Something went wrong. Please try again.";
 const NOT_FOUND = "This resume no longer exists.";
 const LIMIT_REACHED = `You can keep up to ${MAX_RESUMES} resumes. Delete one to add another.`;
 
-// FastAPI allows 10 seconds of parsing, and an upload may first wait for others to finish.
-const EXTRACTION_TIMEOUT_MS = 20_000;
+// FastAPI allows 30 seconds of parsing, and an upload may first wait for others to finish.
+const EXTRACTION_TIMEOUT_MS = 45_000;
 
 const idSchema = z.uuid();
 const extractionSchema = z.object({ text: z.string().min(1) });
@@ -39,6 +39,7 @@ function logFailure(action: string, error: unknown) {
 }
 
 async function extractText(file: File): Promise<{ text: string } | { error: string }> {
+  if (!(await wakeBackend())) return { error: UNAVAILABLE };
   try {
     const res = await backendFetch("/api/v1/resumes/extract", {
       method: "POST",

@@ -13,6 +13,9 @@ import { ScoreBadge } from "../score-badge";
 
 export const metadata: Metadata = { title: "Posting · RoleRadar" };
 
+/** Seconds. Waiting for FastAPI to wake (WAKE_MS in backend-client.ts), then the work itself. */
+export const maxDuration = 150;
+
 export default async function JobPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
   const id = z.uuid().safeParse((await params).id);

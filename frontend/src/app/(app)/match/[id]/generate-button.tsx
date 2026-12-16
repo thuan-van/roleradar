@@ -38,7 +38,7 @@ export function GenerateButton({ reportId, hasSaved }: { reportId: string; hasSa
       <div aria-live="polite">
         {pending && (
           <p className="mt-2 text-sm text-neutral-600">
-            Writing suggestions… this can take up to a minute.
+            Writing suggestions… this can take a minute or two.
           </p>
         )}
         {result.error && !pending && (

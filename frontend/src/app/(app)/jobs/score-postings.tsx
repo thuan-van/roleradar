@@ -4,6 +4,8 @@ import { useState, useTransition } from "react";
 
 import { scoreFeedAction } from "@/server/match-actions";
 
+import { WakingNote } from "../waking-note";
+
 /** Scores postings now, instead of waiting for the next scheduled run. */
 export function ScorePostings() {
   const [pending, startTransition] = useTransition();
@@ -34,6 +36,7 @@ export function ScorePostings() {
       <p aria-live="polite" className={result.error ? "text-red-700" : "text-neutral-600"}>
         {result.error ?? result.message ?? "Scores your active resume against open postings."}
       </p>
+      {pending && <WakingNote />}
     </div>
   );
 }

@@ -10,6 +10,9 @@ import { UploadForm } from "./upload-form";
 
 export const metadata: Metadata = { title: "Resumes · RoleRadar" };
 
+/** Seconds. Waiting for FastAPI to wake (WAKE_MS in backend-client.ts), then the work itself. */
+export const maxDuration = 150;
+
 export default async function ResumesPage() {
   const user = await requireUser();
   const resumes = await listResumes(user.id);

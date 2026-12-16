@@ -2,12 +2,13 @@ import "server-only";
 
 import { z } from "zod";
 
-import { backendFetch } from "./backend-client";
+import { backendFetch, wakeBackend } from "./backend-client";
 
 const statusSchema = z.object({ enabled: z.boolean() });
 
 /** Whether FastAPI has an LLM key, or null if it can't be reached. */
 export async function suggestionsEnabled(): Promise<boolean | null> {
+  if (!(await wakeBackend())) return null;
   try {
     const res = await backendFetch("/api/v1/suggestions/status", {
       signal: AbortSignal.timeout(2000),

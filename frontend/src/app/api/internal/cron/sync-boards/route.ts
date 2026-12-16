@@ -6,7 +6,7 @@ import { logFailure } from "@/server/board-sync";
 import { runScheduledSync } from "@/server/cron";
 
 export const dynamic = "force-dynamic";
-/** Seconds. The most that a free Vercel project is sure to allow; see RUN_MS in cron.ts. */
+/** Seconds. Longer than RUN_MS in cron.ts. Vercel's free plan would allow 300. */
 export const maxDuration = 60;
 
 const STATUS = { ok: 200, already_running: 409, backend_unavailable: 503 };

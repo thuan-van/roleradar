@@ -13,7 +13,7 @@ import {
 } from "@/lib/matching/input";
 import { matchResultSchema } from "@/lib/matching/report";
 import { getApplication } from "@/server/applications";
-import { backendFetch } from "@/server/backend-client";
+import { backendFetch, wakeBackend } from "@/server/backend-client";
 import { requireUser } from "@/server/current-user";
 import { getScoringVersion, listBacklogs, scoreUser } from "@/server/job-matches";
 import { getJob } from "@/server/jobs";
@@ -39,6 +39,8 @@ const PROBLEMS = {
 // What one click on "Score new postings" may do. Scheduled runs score the rest.
 const MAX_FEED_SCORES = 100;
 const FEED_SCORING_MS = 30_000;
+/** Scoring takes well under a second on a laptop, but Render's free plan has little CPU. */
+const SCORING_TIMEOUT_MS = 15_000;
 
 const idSchema = z.uuid();
 
@@ -60,6 +62,7 @@ async function score(
         job_description: jobDescription,
         job_title: jobTitle,
       }),
+      signal: AbortSignal.timeout(SCORING_TIMEOUT_MS),
     });
     const body: unknown = await res.json();
     return res.ok ? matchResultSchema.parse(body) : { error: matchErrorMessage(body) };
@@ -81,6 +84,7 @@ async function scoreAndSave(
   // createMatchReport() enforces the limit. This only avoids scoring what can't be saved.
   if ((await countMatchReports(userId)) >= MAX_MATCH_REPORTS) return { error: PROBLEMS.limit };
 
+  if (!(await wakeBackend())) return { error: UNAVAILABLE };
   const result = await score(resume.rawText, job);
   if ("error" in result) return result;
 
@@ -159,13 +163,13 @@ export async function scoreJobAction(
 /** Scores the user's unscored postings for the feed. Saves no reports, and costs nothing. */
 export async function scoreFeedAction(): Promise<{ message?: string; error?: string }> {
   const user = await requireUser();
-  const end = performance.now() + FEED_SCORING_MS;
-  const timeLeft = () => Math.max(1, Math.floor(end - performance.now()));
-
   let scored: number;
   let left: number;
   try {
     if (!(await getActiveResume(user.id))) return { error: PROBLEMS.no_active_resume };
+    if (!(await wakeBackend())) return { error: UNAVAILABLE };
+    const end = performance.now() + FEED_SCORING_MS;
+    const timeLeft = () => Math.max(1, Math.floor(end - performance.now()));
     const version = await getScoringVersion(backendFetch, 5_000);
     if (!version) return { error: UNAVAILABLE };
     const result = await scoreUser(user.id, backendFetch, {

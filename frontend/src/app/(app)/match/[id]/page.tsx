@@ -12,8 +12,8 @@ import { Breakdown } from "./breakdown";
 import { DeleteReportButton } from "./delete-report-button";
 import { Suggestions } from "./suggestions";
 
-// Writing suggestions is slow. Hosts such as Vercel end requests sooner unless told otherwise.
-export const maxDuration = 60;
+/** Seconds. Waiting for FastAPI to wake (WAKE_MS in backend-client.ts), then the work itself. */
+export const maxDuration = 150;
 
 export const metadata: Metadata = { title: "Match report · RoleRadar" };
 

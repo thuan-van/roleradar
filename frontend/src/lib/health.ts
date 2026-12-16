@@ -15,8 +15,8 @@ export type ServiceHealth = {
   error?: string;
 };
 
+/** Has no address: /api/health and the home page are public. */
 export type BackendHealth = ServiceHealth & {
-  url: string;
   /** The backend's own view of its database, as reported by its /health. */
   database?: string;
 };
@@ -86,7 +86,7 @@ async function checkBackend(baseUrl: string): Promise<BackendHealth> {
     const latencyMs = elapsed(started);
     // Read the body on 503 too: the backend reports *why* it is unhealthy.
     const body = parseBackendBody(await res.json().catch(() => null));
-    const base = { url: baseUrl, latencyMs, version: body.version, database: body.database };
+    const base = { latencyMs, version: body.version, database: body.database };
 
     if (res.ok && body.status === "ok") {
       return { ...base, status: "ok" };
@@ -98,7 +98,6 @@ async function checkBackend(baseUrl: string): Promise<BackendHealth> {
   } catch (err) {
     const isTimeout = err instanceof Error && err.name === "TimeoutError";
     return {
-      url: baseUrl,
       status: "down",
       error: isTimeout ? `Timed out after ${TIMEOUT_MS}ms` : "Unreachable",
     };
