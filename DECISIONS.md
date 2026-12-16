@@ -439,3 +439,43 @@ Nothing has been deployed. TLS and pooling on Neon, the real time to wake, memor
 - **Traffic nears 5 GB a month:** sync every 12 hours, or skip boards that haven't changed.
 - **The wait bothers people:** pay for a Render instance that doesn't sleep.
 - **Someone forgets a migration:** run them from a workflow that needs approval.
+
+---
+
+## ADR-013: Rate limits on sign-up and login, counted in PostgreSQL
+
+**Date:** 2026-12-15 · **Status:** Accepted · **Changes:** unlimited login and sign-up (ADR-005, ADR-012)
+
+### Context
+Nothing slowed down password guessing or mass sign-ups, and the app will be shared widely in spring. On Vercel, requests are spread over many short-lived servers, so counting in memory wouldn't work. A separate store such as Redis would be one more service to run. Many real users may also share one IP address, for example on campus Wi-Fi.
+
+### Decisions
+1. **Counts are in a PostgreSQL table, `rate_limits`.** Each counter is one row with an end time, changed in a single statement. Simultaneous attempts wait for each other, so they can't slip past a limit.
+2. **Failed logins have three limits per 15 minutes:** 5 per email and IP address together, 30 per address, and 20 per email from anywhere. The first stops ordinary guessing, the second stops trying many emails, and the third stops guessing from many addresses.
+3. **Sign-ups are limited to 20 an hour per address.** Every valid submission counts, because each one costs a password hash and reveals whether an email is registered.
+4. **The login limit is checked inside Auth.js's `authorize()`.** Auth.js also accepts logins at `/api/auth/callback/credentials`, which would avoid a limit in our own form's action.
+5. **An attempt is counted before the password is checked, and given back if the login succeeds.** Counting afterwards would let many guesses run at once.
+6. **A refused attempt changes nothing.** All counters change in one transaction, or none do. So refusals add no rows, don't extend the wait and don't use up the allowance of others on the same network.
+7. **Being refused says nothing about the account.** Unknown emails are counted the same way, the message is always the same, and the right password is refused too.
+8. **An address comes only from a header that our own proxy sets.** On Vercel that's `x-real-ip`, which Vercel overwrites. Elsewhere `TRUSTED_IP_HEADER` names it, and without it nothing is trusted. Only the last address in a list counts. Visitors without a usable address share one set of limits. IPv6 addresses count by their first 64 bits, because one customer usually has all of the rest.
+9. **Keys are hashed with `AUTH_SECRET`**, so the table doesn't show who tried to log in or from where.
+10. **Attempts clean up after each other.** Each allowed one adds at most 3 rows and deletes up to 10 expired ones. This needs no schedule, which may not be set up (ADR-011).
+11. **Creating an account clears the failed logins for its email.** Otherwise someone who tried to log in before signing up would be refused straight away.
+12. **Tests use the real limits.** Each end-to-end test sends its own address, so there is no switch that turns limits off.
+
+### Tradeoffs we accept
+- Someone with 4 or more addresses can keep a user from logging in, for up to 15 minutes at a time. Users who are already logged in aren't affected.
+- Up to twice the limit can fit around the moment a window ends.
+- More than 20 people can't sign up within an hour on one network.
+- Sign-up still says whether an email is registered (ADR-005). Finding out about many emails is now slower, not impossible.
+- Refused requests still reach Vercel and the database, so this doesn't protect against a flood of traffic.
+- Auth.js answers a refused direct call with a redirect, not HTTP 429.
+- The message gives the longest possible wait, not the time left.
+- Changing `AUTH_SECRET` resets every count.
+- After a quiet period, some expired rows stay until the next attempt.
+
+### Revisit when
+- **Before a public deployment:** limit uploads per user too (ADR-007). This step doesn't.
+- **An email provider is added:** sign-up can stop revealing registered emails, and a locked-out user can get back in by email.
+- **Real users reach a limit, or an event is planned:** raise the sign-up limit.
+- **The app moves off Vercel, or gets a proxy in front of it:** check which header holds the visitor's address.

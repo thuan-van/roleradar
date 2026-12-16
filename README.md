@@ -6,7 +6,7 @@ A job application tracker and resume matcher for new-grad software engineers.
 - **Match** your resume against a job description and get a 0–100 score and the reasons for it: skills you match, skills you're missing, keywords and role fit. Then get AI suggestions for rewording bullets you already have.
 - **Discover** roles from the public Greenhouse and Lever job boards of companies you follow, then save or score one in a click.
 
-> **Status:** early development. Steps 1–10 are done: the repo scaffold, CI, the PostgreSQL schema (Drizzle), live health checks, authentication (email/password, optional GitHub), the application pipeline dashboard, resume upload with text extraction, resume matching, AI bullet suggestions, job board syncing, scheduled syncing with a ranked feed, and everything needed to [deploy it for free](#deployment).
+> **Status:** early development. Steps 1–11 are done: the repo scaffold, CI, the PostgreSQL schema (Drizzle), live health checks, authentication (email/password, optional GitHub), the application pipeline dashboard, resume upload with text extraction, resume matching, AI bullet suggestions, job board syncing, scheduled syncing with a ranked feed, everything needed to [deploy it for free](#deployment), and [rate limits](#rate-limits) on sign-up and login. It hasn't been deployed yet.
 
 ## Architecture
 
@@ -112,7 +112,7 @@ pnpm db:push                  # create/update the tables in your local database
 | `pnpm db:push` | Apply `schema.ts` directly to the database in `DATABASE_URL` (local development) |
 | `pnpm db:studio` | Browse the database in Drizzle Studio |
 
-Tables: `users`, `accounts`, `sessions`, `verification_tokens` (the Auth.js adapter set), plus `resumes`, `job_boards` and `jobs` (postings, shared by all users), `tracked_boards` (who follows which board), `job_matches` (how each posting scores against a user's active resume), `cron_locks` (stops scheduled runs from overlapping), `applications`, `application_events` (status history), `match_reports` (scores against pasted job descriptions), `bullet_suggestions` (the saved suggestions for a report) and `llm_requests` (counts AI generations for the daily limit). Tracked applications are deliberately independent of job matches and resumes. Only a resume's extracted text is stored, not the PDF. The reasons behind the design are in [DECISIONS.md](DECISIONS.md) (ADR-003, ADR-006, ADR-007, ADR-008, ADR-009, ADR-010 and ADR-011).
+Tables: `users`, `accounts`, `sessions`, `verification_tokens` (the Auth.js adapter set), plus `resumes`, `job_boards` and `jobs` (postings, shared by all users), `tracked_boards` (who follows which board), `job_matches` (how each posting scores against a user's active resume), `cron_locks` (stops scheduled runs from overlapping), `rate_limits` (counts login and sign-up attempts), `applications`, `application_events` (status history), `match_reports` (scores against pasted job descriptions), `bullet_suggestions` (the saved suggestions for a report) and `llm_requests` (counts AI generations for the daily limit). Tracked applications are deliberately independent of job matches and resumes. Only a resume's extracted text is stored, not the PDF. The reasons behind the design are in [DECISIONS.md](DECISIONS.md) (ADR-003, ADR-006, ADR-007, ADR-008, ADR-009, ADR-010, ADR-011 and ADR-013).
 
 ### 3. Backend
 
@@ -171,6 +171,21 @@ Sign up at `/signup`. Generate each secret with `openssl rand -hex 32`:
 | `INTERNAL_JWT_SECRET` | `frontend/.env.local` and `backend/.env` (same value) | Signs the identity token Next.js sends to FastAPI |
 
 **GitHub login is optional.** To turn it on, create a GitHub OAuth app with the callback URL `http://localhost:3000/api/auth/callback/github`, then set `AUTH_GITHUB_ID` and `AUTH_GITHUB_SECRET` in `frontend/.env.local`.
+
+### Rate limits
+
+| What | Counted by | Allowed |
+|---|---|---|
+| Failed logins | Email and IP address together | 5 in 15 minutes |
+| Failed logins | IP address | 30 in 15 minutes |
+| Failed logins | Email, from any address | 20 in 15 minutes |
+| Sign-ups, including for an email that's taken | IP address | 20 an hour |
+
+A successful login doesn't count. The message is the same whether or not the email has an account. The counts are in PostgreSQL, with IP addresses and emails hashed, and old ones are deleted as new attempts come in. The limits are in [`rate-limit.ts`](frontend/src/server/rate-limit.ts). GitHub login isn't limited.
+
+**Finding the visitor's address:** on Vercel this needs no setup. Anywhere else, visitors could fake the headers that hold it, so none is trusted and everyone shares one set of limits. That's fine on your own machine. Behind a proxy that sets such a header itself, put its name in `TRUSTED_IP_HEADER`, for example `x-real-ip`.
+
+If you lock yourself out in development, run `DELETE FROM rate_limits;`.
 
 ### How matching works
 
@@ -242,7 +257,7 @@ curl -X POST -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/i
 
 ### Database and end-to-end tests
 
-`pnpm test:db` checks the application, resume, match report, suggestion and job board queries (user scoping, status history, the active resume, syncing, scheduled runs, limits) against a real PostgreSQL. Playwright runs the production build of both services, with small fake servers in place of Anthropic, Greenhouse and Lever, so no test needs an API key, costs anything or uses the network. Both use a separate database and **delete everything in it on each run**, so they refuse any name that doesn't end in `_test`.
+`pnpm test:db` checks the application, resume, match report, suggestion and job board queries (user scoping, status history, the active resume, syncing, scheduled runs, limits) and the rate limits against a real PostgreSQL. Playwright runs the production build of both services, with small fake servers in place of Anthropic, Greenhouse and Lever, so no test needs an API key, costs anything or uses the network. Each test has its own IP address, so the real rate limits apply without getting in the way: import `test` from `e2e/test.ts`, not from Playwright. Both use a separate database and **delete everything in it on each run**, so they refuse any name that doesn't end in `_test`.
 
 ```bash
 createdb roleradar_test                  # once
@@ -375,6 +390,8 @@ Nothing pings the service to keep it awake. Render discourages that, and it woul
 | FastAPI answers 400 `Invalid host header` | You use a custom domain. Add it to `ALLOWED_HOSTS` in Render, along with the `onrender.com` name |
 | The workflow reports HTTP 401 | `CRON_SECRET` differs between GitHub and Vercel |
 | The workflow reports HTTP 503 | `CRON_SECRET` isn't set in Vercel, or FastAPI isn't waking up |
+| Someone sees "Too many login attempts" or "Too many sign-ups" | They, or others on their network, reached a [rate limit](#rate-limits). It ends by itself. To end it for everyone now, run `DELETE FROM rate_limits;` in Neon's SQL Editor |
+| Every login and sign-up fails after an update | The newest migration wasn't applied. Run `pnpm db:migrate` |
 | `db:migrate` says there's no migration history | The database was made with `db:push`. Use an empty one |
 
 ### Free limits to watch
@@ -391,7 +408,7 @@ As of December 2026. Check the providers' pages for changes.
 
 After the first few scheduled runs, look at how long each call takes in the workflow log, and at memory and bandwidth in Render's dashboard. The limits per run in [`cron.ts`](frontend/src/server/cron.ts) were set from measurements on a laptop.
 
-> **Before sharing the link widely:** anyone can sign up, and sign-up and login have no rate limit yet.
+> **Before sharing the link widely:** anyone can sign up. Sign-up and login are [limited](#rate-limits), but uploads have no limit per user yet. More than 20 people signing up within an hour on the same Wi-Fi, such as at an event, will be refused.
 
 ## Continuous integration
 
@@ -399,7 +416,7 @@ After the first few scheduled runs, look at how long each call takes in the work
 
 - **Backend:** `ruff check`, `ruff format --check`, then `pytest` on Python 3.11, against a `postgres:16` service container. The committed migrations in `frontend/drizzle/` are applied to that container first, which proves they run on a real database.
 - **Frontend:** `pnpm lint`, `pnpm typecheck`, `pnpm test`, a **schema drift check** (`pnpm db:generate` must produce no new files), then `pnpm build` on Node 24. The build needs no database or secrets.
-- **End-to-end:** the database tests, then Playwright against both real servers and a `postgres:16` container: sign-up and login, identity confirmed by FastAPI, the application pipeline, resume uploads (including unusable files), resume matching, bullet suggestions, job boards and scheduled syncing (against the fake servers), the production smoke test, and one user being unable to open another's data.
+- **End-to-end:** the database tests, then Playwright against both real servers and a `postgres:16` container: sign-up and login and their limits, identity confirmed by FastAPI, the application pipeline, resume uploads (including unusable files), resume matching, bullet suggestions, job boards and scheduled syncing (against the fake servers), the production smoke test, and one user being unable to open another's data.
 
 ## Roadmap
 
@@ -413,4 +430,5 @@ After the first few scheduled runs, look at how long each call takes in the work
 8. ✅ Greenhouse / Lever job boards: follow, sync, browse, save and score
 9. ✅ Scheduled syncing, automatic feed scoring, closed-posting cleanup
 10. ✅ Deployment: configuration, startup checks, smoke test and runbook
-11. Rate limits on sign-up and login, seed data
+11. ✅ Rate limits on sign-up and login
+12. Seed data
