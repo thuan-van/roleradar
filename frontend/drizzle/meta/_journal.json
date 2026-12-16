@@ -71,6 +71,13 @@
       "when": 1797401341547,
       "tag": "0009_seniority",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797404727548,
+      "tag": "0010_region_language",
+      "breakpoints": true
     }
   ]
 }

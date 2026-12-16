@@ -60,6 +60,8 @@ export const boardResultSchema = z.object({
       // Null if FastAPI is still an older version, as it can be during a release.
       seniority: z.enum(jobSeniority.enumValues).nullable().default(null),
       is_engineering: z.boolean().nullable().default(null),
+      is_us: z.boolean().nullable().default(null),
+      is_english: z.boolean().nullable().default(null),
     }),
   ),
   /** Postings that couldn't be read. They may still be open. */

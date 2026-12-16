@@ -230,6 +230,9 @@ export const jobs = pgTable(
     /** Both are worked out by FastAPI. Null until the board's next sync, for older postings. */
     seniority: jobSeniority("seniority"),
     isEngineering: boolean("is_engineering"),
+    /** Also from FastAPI. Null until the next sync too, or if it couldn't tell. */
+    isUs: boolean("is_us"),
+    isEnglish: boolean("is_english"),
     postedAt: timestamp("posted_at", { withTimezone: true, mode: "date" }),
     /** When a sync found the posting gone from its board. Null while it's open. */
     closedAt: timestamp("closed_at", { withTimezone: true, mode: "date" }),
