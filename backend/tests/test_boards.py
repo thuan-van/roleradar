@@ -71,6 +71,7 @@ def test_greenhouse_posting():
     assert job.posted_at is not None
     assert job.posted_at.isoformat() == "2026-11-20T02:12:00+00:00"
     assert (job.seniority, job.is_engineering) == ("entry", True)
+    assert (job.is_us, job.is_english) == (True, None)
 
 
 def test_lever_posting():

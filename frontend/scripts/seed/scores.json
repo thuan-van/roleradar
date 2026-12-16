@@ -4,107 +4,159 @@
   "postings": {
     "pay-new-grad": {
       "seniority": "entry",
-      "is_engineering": true
+      "is_engineering": true,
+      "is_us": true,
+      "is_english": true
     },
     "pay-backend": {
       "seniority": "mid",
-      "is_engineering": true
+      "is_engineering": true,
+      "is_us": true,
+      "is_english": true
     },
     "pay-frontend": {
       "seniority": "mid",
-      "is_engineering": true
+      "is_engineering": true,
+      "is_us": true,
+      "is_english": true
     },
     "pay-platform": {
       "seniority": "mid",
-      "is_engineering": true
+      "is_engineering": true,
+      "is_us": true,
+      "is_english": true
     },
     "pay-security": {
       "seniority": "mid",
-      "is_engineering": true
+      "is_engineering": true,
+      "is_us": true,
+      "is_english": true
     },
     "pay-tam": {
       "seniority": "senior",
-      "is_engineering": false
+      "is_engineering": false,
+      "is_us": true,
+      "is_english": true
     },
     "pay-office": {
       "seniority": "mid",
-      "is_engineering": false
+      "is_engineering": false,
+      "is_us": true,
+      "is_english": true
     },
     "health-fullstack": {
       "seniority": "entry",
-      "is_engineering": true
+      "is_engineering": true,
+      "is_us": true,
+      "is_english": true
     },
     "health-data": {
       "seniority": "mid",
-      "is_engineering": true
+      "is_engineering": true,
+      "is_us": true,
+      "is_english": true
     },
     "health-ml": {
       "seniority": "mid",
-      "is_engineering": true
+      "is_engineering": true,
+      "is_us": true,
+      "is_english": true
     },
     "health-ios": {
       "seniority": "mid",
-      "is_engineering": true
+      "is_engineering": true,
+      "is_us": true,
+      "is_english": true
     },
     "health-support": {
       "seniority": "mid",
-      "is_engineering": false
+      "is_engineering": false,
+      "is_us": true,
+      "is_english": true
     },
     "health-intern": {
       "seniority": "intern",
-      "is_engineering": true
+      "is_engineering": true,
+      "is_us": true,
+      "is_english": true
     },
     "maps-backend": {
       "seniority": "mid",
-      "is_engineering": true
+      "is_engineering": true,
+      "is_us": true,
+      "is_english": true
     },
     "maps-senior": {
       "seniority": "senior",
-      "is_engineering": true
+      "is_engineering": true,
+      "is_us": true,
+      "is_english": true
     },
     "maps-web": {
       "seniority": "mid",
-      "is_engineering": true
+      "is_engineering": true,
+      "is_us": true,
+      "is_english": true
     },
     "maps-android": {
       "seniority": "mid",
-      "is_engineering": true
+      "is_engineering": true,
+      "is_us": true,
+      "is_english": true
     },
     "maps-infra": {
       "seniority": "mid",
-      "is_engineering": true
+      "is_engineering": true,
+      "is_us": true,
+      "is_english": true
     },
     "maps-embedded": {
       "seniority": "mid",
-      "is_engineering": true
+      "is_engineering": true,
+      "is_us": true,
+      "is_english": true
     },
     "maps-new-grad": {
       "seniority": "entry",
-      "is_engineering": true
+      "is_engineering": true,
+      "is_us": true,
+      "is_english": true
     },
     "games-tools": {
       "seniority": "entry",
-      "is_engineering": true
+      "is_engineering": true,
+      "is_us": true,
+      "is_english": true
     },
     "games-gameplay": {
       "seniority": "mid",
-      "is_engineering": true
+      "is_engineering": true,
+      "is_us": true,
+      "is_english": true
     },
     "games-online": {
       "seniority": "mid",
-      "is_engineering": true
+      "is_engineering": true,
+      "is_us": true,
+      "is_english": true
     },
     "games-qa": {
       "seniority": "mid",
-      "is_engineering": true
+      "is_engineering": true,
+      "is_us": true,
+      "is_english": true
     },
     "games-data": {
       "seniority": "mid",
-      "is_engineering": true
+      "is_engineering": true,
+      "is_us": true,
+      "is_english": true
     },
     "games-web": {
       "seniority": "mid",
-      "is_engineering": true
+      "is_engineering": true,
+      "is_us": true,
+      "is_english": true
     }
   },
   "jobs": {

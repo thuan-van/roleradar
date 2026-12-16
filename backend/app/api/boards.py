@@ -56,6 +56,8 @@ class JobOut(StrictModel):
     posted_at: datetime | None
     seniority: Seniority
     is_engineering: bool
+    is_us: bool | None
+    is_english: bool | None
 
 
 class BoardResponse(StrictModel):

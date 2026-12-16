@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any
 
 from app.api.match import MatchResponse
+from app.boards.language import is_english
+from app.boards.region import is_in_us
 from app.matching.score import SCORING_VERSION, NoSkillsError, prepare_resume, score_prepared
 from app.matching.seniority import find_seniority, is_engineering_title
 from app.resumes.extract import clean_text
@@ -32,6 +34,8 @@ def score_demo(demo: dict[str, Any]) -> dict[str, Any]:
         postings[job["key"]] = {
             "seniority": find_seniority(job["title"], description),
             "is_engineering": is_engineering_title(job["title"]),
+            "is_us": is_in_us(job["location"]),
+            "is_english": is_english(description),
         }
         try:
             result = score_prepared(resume, description, job["title"])

@@ -9,6 +9,8 @@ from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import urlsplit
 
+from app.boards.language import is_english
+from app.boards.region import is_in_us, is_remote, is_us_country
 from app.matching.seniority import Seniority, find_seniority, is_engineering_title
 from app.resumes.extract import clean_text
 
@@ -21,6 +23,8 @@ MAX_URL_CHARACTERS = 2_000
 MAX_ID_CHARACTERS = 100
 # Cut before parsing, so one absurd posting can't tie up the server.
 MAX_HTML_CHARACTERS = 200_000
+# Template text some companies leave in the location field.
+_PLACEHOLDER = re.compile(r"n/?a|location|", re.IGNORECASE)
 
 
 class Source(StrEnum):
@@ -46,6 +50,10 @@ class NormalizedJob:
     posted_at: datetime | None
     seniority: Seniority
     is_engineering: bool
+    is_us: bool | None
+    """None if no place we know is named."""
+    is_english: bool | None
+    """None if the description is too short to tell."""
 
 
 @dataclass(frozen=True)
@@ -85,6 +93,15 @@ def normalize(source: Source, data: Any) -> Board:
 
 def _greenhouse_job(item: dict[str, Any]) -> NormalizedJob | None:
     location = _line(_dict(item.get("location")).get("name"))
+    offices = [_dict(office) for office in _list(item.get("offices"))]
+    is_us = is_in_us(location)
+    if is_us is None:
+        # Some companies only write "Hybrid" or "N/A" here. The offices then say where it is.
+        places = [office.get(key) for office in offices for key in ("name", "location")]
+        is_us = is_in_us("; ".join(map(_text, places)))
+        names = _join([office.get("name") for office in offices], "; ")
+        written = None if _PLACEHOLDER.fullmatch(location or "") else location
+        location = _join([written, names], " · ")
     departments = [_dict(d).get("name") for d in _list(item.get("departments"))]
     # The HTML arrives escaped ("&lt;p&gt;"), so it has to be unescaped once before parsing.
     content = html.unescape(_text(item.get("content"))[:MAX_HTML_CHARACTERS])
@@ -93,7 +110,8 @@ def _greenhouse_job(item: dict[str, Any]) -> NormalizedJob | None:
         title=item.get("title"),
         department=_join(departments, ", "),
         location=location,
-        remote=bool(location and re.search(r"\bremote\b", location, re.IGNORECASE)),
+        remote=is_remote(location),
+        is_us=is_us,
         description=html_to_text(content),
         url=item.get("absolute_url"),
         posted_at=_iso_date(item.get("first_published")),
@@ -107,13 +125,17 @@ def _lever_job(item: dict[str, Any]) -> NormalizedJob | None:
         content = _text(section.get("content"))[:MAX_HTML_CHARACTERS]
         sections.append(f"{_text(section.get('text'))}\n{html_to_text(content)}")
     sections.append(_text(item.get("additionalPlain")))
+    location = _join(_list(categories.get("allLocations")), "; ") or _line(
+        categories.get("location")
+    )
+    is_us = is_in_us(location)
     return _job(
         external_id=item.get("id"),
         title=item.get("text"),
         department=_join([categories.get("department"), categories.get("team")], " / "),
-        location=_join(_list(categories.get("allLocations")), "; ")
-        or _line(categories.get("location")),
-        remote=item.get("workplaceType") == "remote",
+        location=location,
+        remote=item.get("workplaceType") == "remote" or is_remote(location),
+        is_us=is_us_country(item.get("country")) if is_us is None else is_us,
         description="\n\n".join(section for section in sections if section.strip()),
         url=item.get("hostedUrl"),
         posted_at=_epoch_date(item.get("createdAt")),
@@ -127,6 +149,7 @@ def _job(
     department: str | None,
     location: str | None,
     remote: bool,
+    is_us: bool | None,
     description: str,
     url: Any,
     posted_at: datetime | None,
@@ -156,6 +179,8 @@ def _job(
         posted_at=posted_at,
         seniority=find_seniority(clean_title, text),
         is_engineering=is_engineering_title(clean_title),
+        is_us=is_us,
+        is_english=is_english(text),
     )
 
 
