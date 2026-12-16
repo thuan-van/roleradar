@@ -1,0 +1,32 @@
+# The FastAPI service on Render's free plan. Setup steps are in README.md, "Deployment".
+# Render asks for the `sync: false` values once, when the Blueprint is created. Never put them here.
+services:
+  - type: web
+    name: roleradar-api
+    runtime: python
+    plan: free
+    # Close to Neon (aws-us-east-1) and Vercel (iad1). Can't be changed after creation.
+    region: virginia
+    rootDir: backend
+    branch: main
+    # Waits for CI, so a commit that fails its tests is never deployed.
+    autoDeployTrigger: checksPass
+    buildCommand: pip install --require-hashes -r requirements.lock
+    # One worker, because the rate limits are kept in memory and 512 MB fits only one.
+    startCommand: >-
+      uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+      --no-server-header --timeout-graceful-shutdown 25
+    # Not /health: see the comment on livez() in backend/app/api/health.py.
+    healthCheckPath: /livez
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      # The same value as in Vercel.
+      - key: INTERNAL_JWT_SECRET
+        sync: false
+      # Not listed, because it's optional: ANTHROPIC_API_KEY turns on bullet suggestions, which
+      # cost money. Add it in the dashboard. ALLOWED_HOSTS is needed only with a custom domain.

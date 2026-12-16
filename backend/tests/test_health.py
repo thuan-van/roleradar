@@ -68,3 +68,9 @@ def test_check_database_unreachable_returns_down_quickly() -> None:
 )
 def test_database_url_normalization(raw: str, expected: str | None) -> None:
     assert Settings(database_url=raw).database_url == expected
+
+
+def test_large_replies_are_compressed() -> None:
+    response = TestClient(create_app()).get("/openapi.json", headers={"Accept-Encoding": "gzip"})
+
+    assert response.headers["content-encoding"] == "gzip"

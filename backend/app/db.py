@@ -15,7 +15,8 @@ logger = logging.getLogger(__name__)
 
 DatabaseStatus = Literal["ok", "down", "not_configured"]
 
-CONNECT_TIMEOUT_SECONDS = 2
+# Neon's free database sleeps when idle and needs a moment to wake.
+CONNECT_TIMEOUT_SECONDS = 5
 
 
 @lru_cache(maxsize=4)

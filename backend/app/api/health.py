@@ -17,6 +17,22 @@ class HealthResponse(BaseModel):
     database: DatabaseStatus
 
 
+class LiveResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["ok"] = "ok"
+
+
+@router.get("/livez", response_model=LiveResponse)
+async def livez() -> LiveResponse:
+    """Is this process up? Render polls this every few seconds, and Next.js uses it to wake us.
+
+    It doesn't touch the database. Otherwise Render would restart a healthy server whenever the
+    database was down, and the polling would keep Neon from going to sleep.
+    """
+    return LiveResponse()
+
+
 @router.get(
     "/health",
     response_model=HealthResponse,

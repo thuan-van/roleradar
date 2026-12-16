@@ -15,7 +15,8 @@ router = APIRouter(
 
 # Keep in sync with MAX_UPLOAD_BYTES in frontend/src/lib/resumes/upload.ts.
 MAX_UPLOAD_BYTES = 4 * 1024 * 1024
-MAX_CONCURRENT_EXTRACTIONS = 4
+# One at a time: each may use most of the memory on Render's free plan (worker.py).
+MAX_CONCURRENT_EXTRACTIONS = 1
 
 _limiter = CapacityLimiter(MAX_CONCURRENT_EXTRACTIONS)
 

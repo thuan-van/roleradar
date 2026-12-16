@@ -17,7 +17,9 @@ from pathlib import Path
 
 MAX_PAGES = 20
 MAX_CHARACTERS = 50_000
-TIMEOUT_SECONDS = 10
+# Render's free plan gives a tenth of a CPU, so a second of work can take ten on the clock.
+TIMEOUT_SECONDS = 30
+CPU_SECONDS = 10
 
 # Viewers accept a little junk before the signature, so look slightly past the start.
 _SIGNATURE = b"%PDF-"

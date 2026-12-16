@@ -1,12 +1,19 @@
 from functools import lru_cache
+from typing import Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import SecretStr, field_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import make_url
+from sqlalchemy.exc import ArgumentError
 
 _PSYCOPG_SCHEME = "postgresql+psycopg://"
 _PLAIN_SCHEMES = ("postgresql://", "postgres://")
 MIN_JWT_SECRET_LENGTH = 32
+# Random hex or base64 has more than this. "change-me-change-me-…" and "xxxx…" don't.
+MIN_JWT_SECRET_VARIETY = 10
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+_ENCRYPTED_SSLMODES = {"require", "verify-ca", "verify-full"}
 DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-6"
 
 
@@ -17,7 +24,12 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     app_name: str = "RoleRadar Backend"
-    environment: str = "development"
+    environment: Literal["development", "test", "production"] = "development"
+    # Set by Render itself on everything it runs.
+    render: bool = False
+    render_external_hostname: str | None = None
+    # Comma-separated Host headers to answer to. On Render the default is the service's own name.
+    allowed_hosts: str = ""
     database_url: str | None = None
     # Shared with Next.js, which signs a short-lived token per request (see app/security.py).
     internal_jwt_secret: SecretStr | None = None
@@ -76,6 +88,48 @@ class Settings(BaseSettings):
         if isinstance(value, str) and not value.strip():
             return DEFAULT_ANTHROPIC_MODEL
         return value
+
+    @property
+    def is_production(self) -> bool:
+        """True on Render even if ENVIRONMENT was forgotten, so that can't turn the checks off."""
+        return self.environment == "production" or self.render
+
+    @property
+    def trusted_hosts(self) -> list[str]:
+        hosts = [host.strip() for host in self.allowed_hosts.split(",") if host.strip()]
+        if not hosts and self.render_external_hostname:
+            hosts = [self.render_external_hostname]
+        return hosts
+
+    @model_validator(mode="after")
+    def refuse_unsafe_production(self) -> Self:
+        """Messages name the setting and never its value: they end up in the host's logs."""
+        if not self.is_production:
+            return self
+        secret = self.internal_jwt_secret.get_secret_value() if self.internal_jwt_secret else ""
+        if not secret:
+            raise ValueError("INTERNAL_JWT_SECRET is required in production")
+        if len(set(secret)) < MIN_JWT_SECRET_VARIETY:
+            raise ValueError("INTERNAL_JWT_SECRET is too repetitive. Use: openssl rand -hex 32")
+        if not self.database_url:
+            raise ValueError("DATABASE_URL is required in production")
+        if not _is_local_or_encrypted(self.database_url):
+            raise ValueError("DATABASE_URL must include sslmode=require in production")
+        if not self.trusted_hosts or "*" in self.trusted_hosts:
+            raise ValueError("ALLOWED_HOSTS must list this service's host names in production")
+        if self.anthropic_base_url or self.job_boards_base_url:
+            raise ValueError("ANTHROPIC_BASE_URL and JOB_BOARDS_BASE_URL are only for tests")
+        return self
+
+
+def _is_local_or_encrypted(database_url: str) -> bool:
+    try:
+        url = make_url(database_url)
+    except ArgumentError:
+        raise ValueError("DATABASE_URL is not a valid URL") from None
+    # ?host= wins over the host in the URL.
+    host = url.query.get("host") or url.host
+    return host in _LOCAL_HOSTS or url.query.get("sslmode") in _ENCRYPTED_SSLMODES
 
 
 @lru_cache

@@ -3,13 +3,14 @@
 import resource
 import sys
 
-from app.resumes.extract import TIMEOUT_SECONDS, run_worker
+from app.resumes.extract import CPU_SECONDS, run_worker
 
-MEMORY_LIMIT_BYTES = 1024**3
+# Render's free plan has 512 MB for the server and this process together.
+MEMORY_LIMIT_BYTES = 384 * 1024**2
 
 
 def main() -> None:
-    resource.setrlimit(resource.RLIMIT_CPU, (TIMEOUT_SECONDS, TIMEOUT_SECONDS))
+    resource.setrlimit(resource.RLIMIT_CPU, (CPU_SECONDS, CPU_SECONDS))
     if sys.platform == "linux":  # macOS doesn't enforce this limit.
         resource.setrlimit(resource.RLIMIT_AS, (MEMORY_LIMIT_BYTES, MEMORY_LIMIT_BYTES))
     sys.stdout.write(run_worker(sys.stdin.buffer.read()))

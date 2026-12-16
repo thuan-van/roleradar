@@ -9,6 +9,8 @@ from fastapi.testclient import TestClient
 from app.config import Settings, get_settings
 from app.main import create_app
 
+PUBLIC = {"/health", "/livez"}
+
 
 def test_every_api_route_requires_a_user_token() -> None:
     app = create_app()
@@ -18,7 +20,7 @@ def test_every_api_route_requires_a_user_token() -> None:
     routes = [
         (method.upper(), path)
         for path, operations in app.openapi()["paths"].items()
-        if path != "/health"
+        if path not in PUBLIC
         for method in operations
     ]
 
@@ -40,7 +42,7 @@ def test_a_scheduled_run_reaches_only_the_free_routes() -> None:
     allowed = {
         (method.upper(), path)
         for path, operations in app.openapi()["paths"].items()
-        if path != "/health"
+        if path not in PUBLIC
         for method in operations
         if client.request(method, re.sub(r"{\w+}", "x", path)).status_code != 401
     }
