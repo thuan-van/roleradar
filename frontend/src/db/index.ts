@@ -3,6 +3,7 @@ import "server-only";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 
+import { parseDatabaseUrl } from "./connection.mjs";
 import * as schema from "./schema";
 
 type Client = ReturnType<typeof postgres>;
@@ -17,7 +18,14 @@ function createClient(): Client {
   }
   // postgres.js connects lazily, on the first query, so importing this module never
   // needs a running database (e.g. during `next build`).
-  return postgres(url, { max: 10, connect_timeout: 2 });
+  const { url: cleaned, options } = parseDatabaseUrl(url);
+  return postgres(cleaned, {
+    ...options,
+    // Vercel may run many servers at once, and they share Neon's connections.
+    max: process.env.VERCEL ? 5 : 10,
+    // Seconds. Neon's free database sleeps when idle and needs a moment to wake.
+    connect_timeout: 10,
+  });
 }
 
 function getClient(): Client {
