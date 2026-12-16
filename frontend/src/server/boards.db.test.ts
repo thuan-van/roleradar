@@ -195,6 +195,7 @@ test("a user can't see, save or sync anything from a board they don't follow", a
 
   expect(await listTrackedBoards(BOB)).toEqual([]);
   expect(await listJobs(BOB, parseFilters({ board: boardId }))).toEqual({
+    dismissed: 0,
     jobs: [],
     total: 0,
     hidden: 0,

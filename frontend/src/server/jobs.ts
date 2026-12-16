@@ -3,6 +3,7 @@ import "server-only";
 import {
   and,
   eq,
+  exists,
   getTableColumns,
   gte,
   ilike,
@@ -14,6 +15,7 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
 import { getDb, schema } from "@/db";
 import type { ApplicationStatus, Job, JobSeniority } from "@/db/schema";
@@ -57,6 +59,7 @@ export type JobScore = {
 
 /** The user's own application for the posting, if they saved it. */
 export type JobStage = { applicationId: string | null; stage: ApplicationStatus | null };
+export type JobTriage = { dismissed: boolean; canDismiss: boolean };
 
 const SCORE = {
   score: jobMatches.score,
@@ -81,6 +84,27 @@ const SCORE = {
 };
 const STAGE = { applicationId: applications.id, stage: applications.status };
 
+const dismissals = alias(jobMatches, "dismissals");
+/** Under any of the user's resumes, so switching to another doesn't bring a posting back. */
+const dismissedBy = (userId: string) =>
+  exists(
+    getDb()
+      .select({ one: sql`1` })
+      .from(dismissals)
+      .where(
+        and(
+          eq(dismissals.userId, userId),
+          eq(dismissals.jobId, jobs.id),
+          eq(dismissals.status, "dismissed"),
+        ),
+      ),
+  );
+/** A dismissal is stored with the match against the active resume, so it needs one. */
+const triage = (userId: string) => ({
+  dismissed: sql<boolean>`${dismissedBy(userId)}`,
+  canDismiss: sql<boolean>`${resumes.id} IS NOT NULL`,
+});
+
 const NEWEST: SQL[] = [sql`${jobs.postedAt} DESC NULLS LAST`, sql`${jobs.id}`];
 /** Scores based on very few skills say little, so they come after the others. */
 const BEST: SQL[] = [
@@ -104,7 +128,8 @@ export type JobSummary = Pick<
   | "closedAt"
 > &
   JobScore &
-  JobStage;
+  JobStage &
+  JobTriage;
 
 /** The levels and kinds of job to show. Postings that aren't classified yet are never hidden. */
 function suits({ mid, senior, roles }: JobFilters): SQL {
@@ -127,6 +152,8 @@ export type JobPage = {
   hidden: number;
   /** How many more there would be with other countries and languages. */
   abroad: number;
+  /** How many the user dismissed, out of those these filters would show. */
+  dismissed: number;
   /** The page shown: the last one, if the filters ask for one past the end. */
   page: number;
   pages: number;
@@ -139,6 +166,8 @@ export async function listJobs(
   const { q, board, source, status, sort, min, remote, intl } = filters;
   const suitable = suits(filters);
   const nearby = intl ? sql`TRUE` : DOMESTIC;
+  const isDismissed = dismissedBy(userId);
+  const sorted = filters.dismissed ? isDismissed : not(isDismissed);
   const where = and(
     board ? eq(jobs.boardId, board) : undefined,
     source ? eq(jobs.source, source) : undefined,
@@ -173,23 +202,25 @@ export async function listJobs(
         closedAt: jobs.closedAt,
         ...STAGE,
         ...SCORE,
+        ...triage(userId),
       })
       .from(jobs)
       .innerJoin(trackedBoards, visibleTo(userId))
       .leftJoin(applications, savedBy(userId))
       .leftJoin(resumes, activeResume(userId))
       .leftJoin(jobMatches, scoredFor(userId))
-      .where(and(where, suitable, nearby))
+      .where(and(where, suitable, nearby, sorted))
       .orderBy(...(sort === "best" ? BEST : NEWEST))
       .limit(PAGE_SIZE)
       .offset((page - 1) * PAGE_SIZE);
-  const [rows, [{ total, hidden, abroad }]] = await Promise.all([
+  const [rows, [{ total, hidden, abroad, dismissed }]] = await Promise.all([
     fetchPage(filters.page),
     db
       .select({
-        total: sql<number>`count(*) FILTER (WHERE ${suitable} AND ${nearby})`.mapWith(Number),
-        hidden: sql<number>`count(*) FILTER (WHERE ${not(suitable)} AND ${nearby})`.mapWith(Number),
-        abroad: sql<number>`count(*) FILTER (WHERE ${suitable} AND NOT ${nearby})`.mapWith(Number),
+        total: sql<number>`count(*) FILTER (WHERE ${suitable} AND ${nearby} AND ${sorted})`.mapWith(Number),
+        hidden: sql<number>`count(*) FILTER (WHERE ${not(suitable)} AND ${nearby} AND ${sorted})`.mapWith(Number),
+        abroad: sql<number>`count(*) FILTER (WHERE ${suitable} AND NOT ${nearby} AND ${sorted})`.mapWith(Number),
+        dismissed: sql<number>`count(*) FILTER (WHERE ${suitable} AND ${nearby} AND ${isDismissed})`.mapWith(Number),
       })
       .from(jobs)
       .innerJoin(trackedBoards, visibleTo(userId))
@@ -204,6 +235,7 @@ export async function listJobs(
     total,
     hidden,
     abroad,
+    dismissed,
     page,
     pages,
   };
@@ -212,12 +244,13 @@ export async function listJobs(
 export async function getJob(
   userId: string,
   id: string,
-): Promise<(Job & JobScore & JobStage) | null> {
+): Promise<(Job & JobScore & JobStage & JobTriage) | null> {
   const [row] = await getDb()
     .select({
       ...getTableColumns(jobs),
       ...STAGE,
       ...SCORE,
+      ...triage(userId),
     })
     .from(jobs)
     .innerJoin(trackedBoards, visibleTo(userId))
@@ -226,4 +259,42 @@ export async function getJob(
     .leftJoin(jobMatches, scoredFor(userId))
     .where(eq(jobs.id, id));
   return row ?? null;
+}
+
+/** Hides a posting from the feed. False if the user can't see it, or has no resume. */
+export async function dismissJob(userId: string, id: string): Promise<boolean> {
+  return getDb().transaction(async (tx) => {
+    // "key share" stops either row from being deleted before the dismissal is saved.
+    const [target] = await tx
+      .select({ resumeId: resumes.id })
+      .from(jobs)
+      .innerJoin(trackedBoards, visibleTo(userId))
+      .innerJoin(resumes, activeResume(userId))
+      .where(eq(jobs.id, id))
+      .for("key share", { of: [jobs, resumes] });
+    if (!target) return false;
+    // A posting without a match gets one without a score. It's still scored later as usual.
+    await tx
+      .insert(jobMatches)
+      .values({ userId, jobId: id, resumeId: target.resumeId, status: "dismissed" })
+      .onConflictDoUpdate({
+        target: [jobMatches.userId, jobMatches.jobId, jobMatches.resumeId],
+        set: { status: "dismissed" },
+      });
+    return true;
+  });
+}
+
+/** Shows a dismissed posting again. */
+export async function restoreJob(userId: string, id: string): Promise<void> {
+  await getDb()
+    .update(jobMatches)
+    .set({ status: "new" })
+    .where(
+      and(
+        eq(jobMatches.userId, userId),
+        eq(jobMatches.jobId, id),
+        eq(jobMatches.status, "dismissed"),
+      ),
+    );
 }

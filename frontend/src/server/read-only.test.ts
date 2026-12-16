@@ -6,6 +6,7 @@ import { isReadOnly, READ_ONLY } from "@/lib/demo";
 import * as applicationActions from "./application-actions";
 import * as boardActions from "./board-actions";
 import { getCurrentUser, requireEditor } from "./current-user";
+import * as jobActions from "./job-actions";
 import * as matchActions from "./match-actions";
 import * as resumeActions from "./resume-actions";
 import * as suggestionActions from "./suggestion-actions";
@@ -38,6 +39,7 @@ afterEach(() => vi.unstubAllEnvs());
 const ACTIONS = Object.entries({
   ...applicationActions,
   ...boardActions,
+  ...jobActions,
   ...matchActions,
   ...resumeActions,
   ...suggestionActions,
@@ -45,7 +47,7 @@ const ACTIONS = Object.entries({
 
 test("every action refuses the public demo account", async () => {
   vi.stubEnv("PUBLIC_DEMO", "1");
-  expect(ACTIONS.length).toBeGreaterThanOrEqual(14);
+  expect(ACTIONS.length).toBeGreaterThanOrEqual(16);
   for (const [name, action] of ACTIONS) {
     // Form actions take the state first.
     const form = new FormData();

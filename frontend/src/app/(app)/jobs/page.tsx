@@ -65,6 +65,8 @@ function JobRow({ job }: { job: JobSummary }) {
         stage={job.stage}
         hasScore={job.score !== null && !job.outdated}
         reportId={job.reportId}
+        dismissed={job.dismissed}
+        canDismiss={job.canDismiss}
         applyUrl={job.closedAt ? null : job.url}
       />
     </li>
@@ -96,7 +98,7 @@ export default async function JobsPage({
 }) {
   const user = await requireUser();
   const requested = parseFilters(await searchParams);
-  const [boards, { jobs, total, hidden, abroad, page, pages }, resumeCount] = await Promise.all([
+  const [boards, { jobs, total, hidden, abroad, dismissed, page, pages }, resumeCount] = await Promise.all([
     listTrackedBoards(user.id),
     listJobs(user.id, requested),
     countResumes(user.id),
@@ -235,11 +237,13 @@ export default async function JobsPage({
             {filters.roles === "all" && <input type="hidden" name="roles" value="all" />}
             {filters.remote && <input type="hidden" name="remote" value="1" />}
             {filters.intl && <input type="hidden" name="intl" value="1" />}
+            {filters.dismissed && <input type="hidden" name="dismissed" value="1" />}
           </form>
 
           <section aria-labelledby="showing" className="mt-6">
             <p id="showing" className="text-sm text-neutral-600">
-              Showing {filters.remote && "remote "}
+              {filters.dismissed ? "Showing dismissed: " : "Showing "}
+              {filters.remote && "remote "}
               {filters.roles === "all" ? "roles of every kind" : "engineering roles"}{" "}
               {filters.intl ? "in every country" : "in the US"}: intern, new grad and entry-level
               {filters.mid && ", mid-level"}
@@ -290,6 +294,19 @@ export default async function JobsPage({
                     className="font-medium text-neutral-900 underline"
                   >
                     Show all
+                  </Link>
+                </>
+              )}
+              {(dismissed > 0 || filters.dismissed) && (
+                <>
+                  {" "}
+                  {!filters.dismissed && <>· {dismissed.toLocaleString("en-US")} dismissed </>}·{" "}
+                  <Link
+                    href={jobsUrl({ ...filters, dismissed: !filters.dismissed, page: 1 })}
+                    scroll={false}
+                    className="font-medium text-neutral-900 underline"
+                  >
+                    {filters.dismissed ? "Back to the feed" : "Show dismissed"}
                   </Link>
                 </>
               )}

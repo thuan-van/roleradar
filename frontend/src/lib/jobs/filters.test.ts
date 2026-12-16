@@ -18,6 +18,7 @@ const DEFAULTS = {
   roles: "engineering",
   remote: false,
   intl: false,
+  dismissed: false,
   page: 1,
 };
 
@@ -47,6 +48,7 @@ test("filters survive a round trip through the URL", () => {
     roles: "all",
     remote: "1",
     intl: "1",
+    dismissed: "1",
     page: "2",
   });
   const params = new URL(jobsUrl(filters), "http://x").searchParams;

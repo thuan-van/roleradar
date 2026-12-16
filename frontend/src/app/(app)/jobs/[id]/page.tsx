@@ -68,6 +68,8 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           stage={job.stage}
           hasScore={job.score !== null && !job.outdated}
           reportId={job.reportId}
+          dismissed={job.dismissed}
+          canDismiss={job.canDismiss}
           applyUrl={job.closedAt ? null : job.url}
         />
       </div>

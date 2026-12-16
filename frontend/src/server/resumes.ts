@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, ne, sql } from "drizzle-orm";
 
 import { getDb, schema } from "@/db";
 import type { Resume } from "@/db/schema";
@@ -14,7 +14,7 @@ import { withUserLock } from "./user-lock";
  * and someone else's are indistinguishable to the caller (null / false).
  */
 
-const { resumes } = schema;
+const { jobMatches, resumes } = schema;
 
 const owned = (userId: string, id: string) => and(eq(resumes.id, id), eq(resumes.userId, userId));
 
@@ -92,22 +92,55 @@ export async function activateResume(userId: string, id: string): Promise<boolea
 /** Deletes a resume. If it was the active one, the newest remaining resume takes over. */
 export async function deleteResume(userId: string, id: string): Promise<boolean> {
   return withUserLock(userId, async (tx) => {
+    // The resume that's active afterwards takes over what they dismissed, or those postings
+    // would come back: matches are deleted with their resume.
+    const [heir] = await tx
+      .select({ id: resumes.id })
+      .from(resumes)
+      .where(and(eq(resumes.userId, userId), ne(resumes.id, id)))
+      .orderBy(desc(resumes.isActive), desc(resumes.createdAt))
+      .limit(1);
+    if (heir) {
+      await tx
+        .insert(jobMatches)
+        .select(
+          tx
+            .select({
+              id: sql`gen_random_uuid()`.as("id"),
+              userId: jobMatches.userId,
+              jobId: jobMatches.jobId,
+              resumeId: sql`${heir.id}::uuid`.as("resume_id"),
+              score: sql`NULL::smallint`.as("score"),
+              fewSkills: sql`false`.as("few_skills"),
+              jobVersion: sql`0`.as("job_version"),
+              scoringVersion: sql`''`.as("scoring_version"),
+              missingSkills: sql`'[]'::jsonb`.as("missing_skills"),
+              status: jobMatches.status,
+              createdAt: jobMatches.createdAt,
+            })
+            .from(jobMatches)
+            .where(
+              and(
+                eq(jobMatches.userId, userId),
+                eq(jobMatches.resumeId, id),
+                eq(jobMatches.status, "dismissed"),
+              ),
+            ),
+        )
+        .onConflictDoUpdate({
+          target: [jobMatches.userId, jobMatches.jobId, jobMatches.resumeId],
+          set: { status: "dismissed" },
+        });
+    }
+
     const [deleted] = await tx
       .delete(resumes)
       .where(owned(userId, id))
       .returning({ wasActive: resumes.isActive });
     if (!deleted) return false;
 
-    if (deleted.wasActive) {
-      const [newest] = await tx
-        .select({ id: resumes.id })
-        .from(resumes)
-        .where(eq(resumes.userId, userId))
-        .orderBy(desc(resumes.createdAt))
-        .limit(1);
-      if (newest) {
-        await tx.update(resumes).set({ isActive: true }).where(owned(userId, newest.id));
-      }
+    if (deleted.wasActive && heir) {
+      await tx.update(resumes).set({ isActive: true }).where(owned(userId, heir.id));
     }
     return true;
   });

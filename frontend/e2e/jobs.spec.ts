@@ -114,6 +114,44 @@ test("follow companies, filter postings, save one and score it", async ({ page, 
   await expect(page.getByRole("link", { name: "Software Engineer, New Grad" })).toHaveCount(1);
 });
 
+test("dismiss a posting, undo it, and record an application", async ({ page, browser }) => {
+  await signUp(page, "triage@example.com");
+  await follow(page, "Stripe");
+  await page.goto("/jobs");
+  const row = postings(page).filter({ hasText: "Software Engineer, New Grad" });
+  // It's stored with the match, so it needs a resume.
+  await expect(row).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Not interested/ })).toHaveCount(0);
+  await page.goto("/resumes");
+  await upload(page, "cv.pdf", await printPdf(browser, "<p>Python and PostgreSQL developer</p>"));
+  await expect(page.getByRole("status")).toHaveText("Resume uploaded");
+  await page.goto("/jobs");
+
+  const dismiss = row.getByRole("button", { name: /^Not interested/ });
+  await dismiss.click();
+  await expect(row).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(row).toBeVisible();
+
+  await dismiss.click();
+  await expect(row).toHaveCount(0);
+  await page.reload();
+  await expect(row).toHaveCount(0);
+  await page.getByRole("link", { name: "Show dismissed" }).click();
+  await row.getByRole("button", { name: /^Show again/ }).click();
+  await expect(page.getByText("No postings match.")).toBeVisible();
+  await page.getByRole("link", { name: "Back to the feed" }).click();
+
+  // Opening the company's site changes nothing by itself.
+  await page.context().route("https://stripe.com/**", (route) => route.fulfill({ body: "ok" }));
+  await row.getByRole("link", { name: /^Apply/ }).click();
+  await expect(row.getByText("Did you apply?")).toBeVisible();
+  await expect(row.getByRole("button", { name: /^Save/ })).toBeVisible();
+  await row.getByRole("button", { name: /^Mark as applied/ }).click();
+  await expect(row.getByRole("link", { name: /^View application \(Applied\)/ })).toBeVisible();
+  await expect(row.getByText("Did you apply?")).toHaveCount(0);
+});
+
 test("syncing closes removed postings, and failures change nothing", async ({ page }) => {
   await signUp(page, "sync@example.com");
   await follow(page, "Stripe");

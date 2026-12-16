@@ -38,6 +38,8 @@ const filtersSchema = z.object({
   remote: flag,
   /** Postings outside the US or not in English are hidden unless asked for. */
   intl: flag,
+  /** Only the postings the user dismissed, which are hidden otherwise. */
+  dismissed: flag,
   page: z.preprocess(first, z.coerce.number().int().min(1).max(10_000).catch(1)),
 });
 
@@ -48,7 +50,8 @@ export const parseFilters = (params: Record<string, string | string[] | undefine
 
 /** The URL for a page of results, leaving out defaults. */
 export function jobsUrl(filters: JobFilters): string {
-  const { q, board, source, status, sort, min, mid, senior, roles, remote, intl, page } = filters;
+  const { q, board, source, status, sort, min, mid, senior, roles, remote, intl, dismissed, page } =
+    filters;
   const params = new URLSearchParams();
   if (q) params.set("q", q);
   if (board) params.set("board", board);
@@ -61,6 +64,7 @@ export function jobsUrl(filters: JobFilters): string {
   if (roles !== "engineering") params.set("roles", roles);
   if (remote) params.set("remote", "1");
   if (intl) params.set("intl", "1");
+  if (dismissed) params.set("dismissed", "1");
   if (page > 1) params.set("page", String(page));
   return params.size ? `/jobs?${params}` : "/jobs";
 }
