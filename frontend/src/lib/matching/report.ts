@@ -16,6 +16,14 @@ export const ROLE_LABELS = {
 
 type Role = keyof typeof ROLE_LABELS;
 
+/** Keep in sync with AdjustmentReason in backend/app/matching/score.py. */
+export const ADJUSTMENT_LABELS = {
+  not_engineering: "Not an engineering role",
+  too_senior: "Senior role, early-career resume",
+} as const;
+
+type AdjustmentReason = keyof typeof ADJUSTMENT_LABELS;
+
 const requirement = z.object({
   any_of: z.array(z.string()).min(1),
   preferred: z.boolean(),
@@ -37,6 +45,17 @@ export const breakdownSchema = z.object({
   missing_keywords: z.array(z.string()),
   job_roles: z.array(z.enum(Object.keys(ROLE_LABELS) as [Role, ...Role[]])),
   few_skills: z.boolean(),
+  /** Points taken off the sum of the parts. Reports from before scoring version 2 have none. */
+  adjustments: z
+    .array(
+      z.object({
+        reason: z.enum(
+          Object.keys(ADJUSTMENT_LABELS) as [AdjustmentReason, ...AdjustmentReason[]],
+        ),
+        points: z.number().min(-100).max(0),
+      }),
+    )
+    .default([]),
 });
 
 /** FastAPI's reply (MatchResponse in backend/app/api/match.py). */

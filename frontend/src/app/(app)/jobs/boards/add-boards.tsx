@@ -63,7 +63,7 @@ export function AddBoards({ presets }: { presets: Preset[] }) {
         <h2 className="font-semibold text-neutral-900">Add another</h2>
         <div className="grid gap-4 sm:grid-cols-3">
           <label className={`${LABEL} sm:col-span-2`}>
-            Careers page link or board name
+            Greenhouse or Lever board URL or slug
             <input
               name="board"
               required
@@ -71,11 +71,12 @@ export function AddBoards({ presets }: { presets: Preset[] }) {
               autoCapitalize="none"
               spellCheck={false}
               placeholder="https://jobs.lever.co/company"
+              aria-describedby="board-help"
               className={INPUT}
             />
           </label>
           <label className={LABEL}>
-            Provider (for names)
+            Provider (only for a slug)
             <select name="source" className={INPUT}>
               {Object.entries(SOURCE_LABELS).map(([value, label]) => (
                 <option key={value} value={value}>
@@ -84,6 +85,17 @@ export function AddBoards({ presets }: { presets: Preset[] }) {
               ))}
             </select>
           </label>
+        </div>
+        <div id="board-help" className="space-y-1 text-sm break-words text-neutral-600">
+          <p>
+            Works: <code>https://boards.greenhouse.io/stripe</code>,{" "}
+            <code>https://jobs.lever.co/palantir</code>, or just the slug, <code>stripe</code>.
+          </p>
+          <p>
+            Doesn&apos;t work: a company&apos;s own careers page, or Workday, Ashby and LinkedIn
+            links. If the company uses Greenhouse or Lever, its job links usually lead to one of the
+            addresses above.
+          </p>
         </div>
         <button
           type="submit"

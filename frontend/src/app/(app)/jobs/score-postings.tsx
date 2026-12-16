@@ -31,7 +31,7 @@ export function ScorePostings() {
         disabled={pending}
         className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-neutral-900 hover:bg-neutral-100 disabled:opacity-60"
       >
-        {pending ? "Scoring postings…" : "Score new postings"}
+        {pending ? "Scoring postings…" : "Score new and outdated postings"}
       </button>
       <p aria-live="polite" className={result.error ? "text-red-700" : "text-neutral-600"}>
         {result.error ?? result.message ?? "Scores your active resume against open postings."}

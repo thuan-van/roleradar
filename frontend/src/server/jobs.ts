@@ -2,20 +2,21 @@ import "server-only";
 
 import {
   and,
-  count,
   eq,
   getTableColumns,
   gte,
   ilike,
+  inArray,
   isNotNull,
   isNull,
+  not,
   or,
   type SQL,
   sql,
 } from "drizzle-orm";
 
 import { getDb, schema } from "@/db";
-import type { Job } from "@/db/schema";
+import type { Job, JobSeniority } from "@/db/schema";
 import { type JobFilters, PAGE_SIZE, searchPatterns } from "@/lib/jobs/filters";
 
 /*
@@ -53,20 +54,46 @@ const BEST: SQL[] = [
 
 export type JobSummary = Pick<
   Job,
-  "id" | "title" | "company" | "department" | "location" | "source" | "postedAt" | "closedAt"
+  | "id"
+  | "title"
+  | "company"
+  | "department"
+  | "location"
+  | "source"
+  | "url"
+  | "seniority"
+  | "postedAt"
+  | "closedAt"
 > &
   JobScore & { applicationId: string | null };
 
-/** One page of postings, and how many there are in all. */
+/** The levels and kinds of job to show. Postings that aren't classified yet are never hidden. */
+function suits({ mid, senior, roles }: JobFilters): SQL {
+  const levels: JobSeniority[] = ["intern", "entry"];
+  if (mid) levels.push("mid");
+  if (senior) levels.push("senior");
+  return and(
+    or(isNull(jobs.seniority), inArray(jobs.seniority, levels)),
+    roles === "all" ? undefined : sql`${jobs.isEngineering} IS NOT FALSE`,
+  )!;
+}
+
+/**
+ * One page of postings, how many there are in all, and how many more there would be with every
+ * level and kind of job.
+ */
 export async function listJobs(
   userId: string,
-  { q, board, source, status, sort, min, page }: JobFilters,
-): Promise<{ jobs: JobSummary[]; total: number }> {
+  filters: JobFilters,
+): Promise<{ jobs: JobSummary[]; total: number; hidden: number }> {
+  const { q, board, source, status, sort, min, remote, page } = filters;
+  const suitable = suits(filters);
   const where = and(
     board ? eq(jobs.boardId, board) : undefined,
     source ? eq(jobs.source, source) : undefined,
     status === "open" ? isNull(jobs.closedAt) : undefined,
     status === "closed" ? isNotNull(jobs.closedAt) : undefined,
+    remote ? jobs.remote : undefined,
     min ? gte(jobMatches.score, min) : undefined,
     ...searchPatterns(q).map((pattern) =>
       or(
@@ -78,7 +105,7 @@ export async function listJobs(
     ),
   );
   const db = getDb();
-  const [rows, [{ total }]] = await Promise.all([
+  const [rows, [{ total, hidden }]] = await Promise.all([
     db
       .select({
         // Not the description: a page of them is large, and the list doesn't show it.
@@ -88,6 +115,8 @@ export async function listJobs(
         department: jobs.department,
         location: jobs.location,
         source: jobs.source,
+        url: jobs.url,
+        seniority: jobs.seniority,
         postedAt: jobs.postedAt,
         closedAt: jobs.closedAt,
         applicationId: applications.id,
@@ -99,19 +128,22 @@ export async function listJobs(
       .leftJoin(applications, savedBy(userId))
       .leftJoin(resumes, activeResume(userId))
       .leftJoin(jobMatches, scoredFor(userId))
-      .where(where)
+      .where(and(where, suitable))
       .orderBy(...(sort === "best" ? BEST : NEWEST))
       .limit(PAGE_SIZE)
       .offset((page - 1) * PAGE_SIZE),
     db
-      .select({ total: count() })
+      .select({
+        total: sql<number>`count(*) FILTER (WHERE ${suitable})`.mapWith(Number),
+        hidden: sql<number>`count(*) FILTER (WHERE ${not(suitable)})`.mapWith(Number),
+      })
       .from(jobs)
       .innerJoin(trackedBoards, visibleTo(userId))
       .leftJoin(resumes, activeResume(userId))
       .leftJoin(jobMatches, scoredFor(userId))
       .where(where),
   ]);
-  return { jobs: rows, total };
+  return { jobs: rows, total, hidden };
 }
 
 export async function getJob(

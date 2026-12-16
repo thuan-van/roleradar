@@ -12,15 +12,20 @@ import { WakingNote } from "../waking-note";
 const BUTTON =
   "rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm text-neutral-900 hover:bg-neutral-100 disabled:opacity-60";
 
-/** Save to the pipeline, and score the active resume. */
+/**
+ * Apply on the company's site, save to the pipeline, and score the active resume. `applyUrl` is null
+ * once a posting has closed. Following it doesn't change the pipeline.
+ */
 export function JobActions({
   jobId,
   title,
   applicationId,
+  applyUrl,
 }: {
   jobId: string;
   title: string;
   applicationId: string | null;
+  applyUrl: string | null;
 }) {
   const router = useRouter();
   const [saving, startSaving] = useTransition();
@@ -52,8 +57,19 @@ export function JobActions({
   }
 
   return (
-    <div className="shrink-0">
-      <div className="flex items-center gap-2">
+    <div>
+      <div className="flex flex-wrap items-center gap-2">
+        {applyUrl && (
+          <a
+            href={applyUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Apply on Company Site: ${title} (opens in a new tab)`}
+            className="rounded-lg bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-neutral-700"
+          >
+            Apply on Company Site <span aria-hidden>↗</span>
+          </a>
+        )}
         {applicationId ? (
           <Link
             href={`/applications/${applicationId}`}

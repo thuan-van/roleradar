@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { SOURCE_LABELS } from "@/lib/boards/input";
-import { jobsUrl, PAGE_SIZE, parseFilters } from "@/lib/jobs/filters";
+import { type JobFilters, jobsUrl, PAGE_SIZE, parseFilters, showEverything } from "@/lib/jobs/filters";
 import { listTrackedBoards } from "@/server/boards";
 import { requireUser } from "@/server/current-user";
 import { type JobSummary, listJobs } from "@/server/jobs";
@@ -10,7 +10,7 @@ import { countResumes } from "@/server/resumes";
 
 import { LocalTime } from "../local-time";
 import { JobActions } from "./job-actions";
-import { ScoreBadge } from "./score-badge";
+import { LevelBadge, ScoreBadge } from "./score-badge";
 import { ScorePostings } from "./score-postings";
 
 export const metadata: Metadata = { title: "Jobs · RoleRadar" };
@@ -40,6 +40,7 @@ function JobRow({ job }: { job: JobSummary }) {
           </span>
         )}
         <ScoreBadge score={job.score} fewSkills={job.fewSkills} />
+        <LevelBadge seniority={job.seniority} />
         <p className="text-sm break-words text-neutral-600">
           {[job.company, job.department, job.location].filter(Boolean).join(" · ")}
         </p>
@@ -53,8 +54,31 @@ function JobRow({ job }: { job: JobSummary }) {
           )}
         </p>
       </div>
-      <JobActions jobId={job.id} title={job.title} applicationId={job.applicationId} />
+      <JobActions
+        jobId={job.id}
+        title={job.title}
+        applicationId={job.applicationId}
+        applyUrl={job.closedAt ? null : job.url}
+      />
     </li>
+  );
+}
+
+/** A filter that applies at once. It's a link, so the result can be saved and shared. */
+function Toggle({ on, filters, children }: { on: boolean; filters: JobFilters; children: string }) {
+  return (
+    <Link
+      href={jobsUrl({ ...filters, page: 1 })}
+      aria-current={on ? "true" : undefined}
+      scroll={false}
+      className={`rounded-full border px-3 py-1 text-sm ${
+        on
+          ? "border-neutral-900 bg-neutral-900 text-white"
+          : "border-neutral-300 bg-white text-neutral-900 hover:bg-neutral-100"
+      }`}
+    >
+      {`${on ? "✓" : "+"} ${children}`}
+    </Link>
   );
 }
 
@@ -65,7 +89,7 @@ export default async function JobsPage({
 }) {
   const user = await requireUser();
   const filters = parseFilters(await searchParams);
-  const [boards, { jobs, total }, resumeCount] = await Promise.all([
+  const [boards, { jobs, total, hidden }, resumeCount] = await Promise.all([
     listTrackedBoards(user.id),
     listJobs(user.id, filters),
     countResumes(user.id),
@@ -157,8 +181,8 @@ export default async function JobsPage({
             <label className={LABEL}>
               Sort by
               <select name="sort" defaultValue={filters.sort} className={INPUT}>
+                <option value="best">Highest match</option>
                 <option value="newest">Newest</option>
-                <option value="best">Best matches</option>
               </select>
             </label>
             <label className={LABEL}>
@@ -173,6 +197,11 @@ export default async function JobsPage({
                 className={INPUT}
               />
             </label>
+            {/* The toggles below, so a search keeps them. */}
+            {filters.mid && <input type="hidden" name="mid" value="1" />}
+            {filters.senior && <input type="hidden" name="senior" value="1" />}
+            {filters.roles === "all" && <input type="hidden" name="roles" value="all" />}
+            {filters.remote && <input type="hidden" name="remote" value="1" />}
             <div className="flex items-center gap-4 sm:col-span-2 lg:col-span-5">
               <button
                 type="submit"
@@ -183,11 +212,51 @@ export default async function JobsPage({
               <Link href="/jobs" className="text-sm text-neutral-600 underline">
                 Clear
               </Link>
-              <p className="ml-auto text-sm text-neutral-600">
-                {total === 1 ? "1 posting" : `${total.toLocaleString("en-US")} postings`}
-              </p>
             </div>
           </form>
+
+          <section aria-labelledby="showing" className="mt-6">
+            <p id="showing" className="text-sm text-neutral-600">
+              Showing {filters.roles === "all" ? "all roles" : "engineering roles"}: intern, new grad
+              and entry-level
+              {filters.mid && ", mid-level"}
+              {filters.senior && ", senior and above"}
+              {filters.remote && ", remote only"}
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Toggle on={filters.mid} filters={{ ...filters, mid: !filters.mid }}>
+                Mid-level
+              </Toggle>
+              <Toggle on={filters.senior} filters={{ ...filters, senior: !filters.senior }}>
+                Senior / Staff+
+              </Toggle>
+              <Toggle
+                on={filters.roles === "all"}
+                filters={{ ...filters, roles: filters.roles === "all" ? "engineering" : "all" }}
+              >
+                Non-engineering
+              </Toggle>
+              <Toggle on={filters.remote} filters={{ ...filters, remote: !filters.remote }}>
+                Remote only
+              </Toggle>
+            </div>
+            <p className="mt-3 text-sm text-neutral-600">
+              {total === 1 ? "1 posting" : `${total.toLocaleString("en-US")} postings`}
+              {hidden > 0 && (
+                <>
+                  {" "}
+                  · {hidden.toLocaleString("en-US")} at other levels or in other roles ·{" "}
+                  <Link
+                    href={jobsUrl(showEverything(filters))}
+                    scroll={false}
+                    className="font-medium text-neutral-900 underline"
+                  >
+                    Show all
+                  </Link>
+                </>
+              )}
+            </p>
+          </section>
 
           {jobs.length === 0 ? (
             <p className={EMPTY}>No postings match.</p>

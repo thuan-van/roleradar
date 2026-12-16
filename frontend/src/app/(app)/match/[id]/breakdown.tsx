@@ -1,4 +1,5 @@
 import {
+  ADJUSTMENT_LABELS,
   describeRequirement,
   type MatchBreakdown,
   type Requirement,
@@ -68,7 +69,8 @@ const labels = (requirements: Requirement[], preferred: boolean) =>
   requirements.filter((item) => item.preferred === preferred).map(describeRequirement);
 
 export function Breakdown({ breakdown }: { breakdown: MatchBreakdown }) {
-  const { skills, keywords, role, matched_skills, missing_skills, job_roles } = breakdown;
+  const { skills, keywords, role, matched_skills, missing_skills, job_roles, adjustments } =
+    breakdown;
   const hasPreferred = [...matched_skills, ...missing_skills].some((item) => item.preferred);
   const shared = keywords.weight === 0 || role.weight === 0;
 
@@ -88,6 +90,14 @@ export function Breakdown({ breakdown }: { breakdown: MatchBreakdown }) {
             part={role}
             notJudged="Not judged: no clear role type"
           />
+          {adjustments.map(({ reason, points }) => (
+            <li key={reason} className="flex justify-between gap-4 text-sm">
+              <span className="font-medium text-neutral-900">{ADJUSTMENT_LABELS[reason]}</span>
+              <span className="text-right text-red-700">
+                −{format.format(Math.abs(points))} points
+              </span>
+            </li>
+          ))}
         </ul>
         {shared && (
           <p className="mt-4 text-xs text-neutral-500">
