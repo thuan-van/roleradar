@@ -12,6 +12,7 @@ from typing import Any
 
 from app.api.match import MatchResponse
 from app.matching.score import SCORING_VERSION, NoSkillsError, prepare_resume, score_prepared
+from app.matching.seniority import find_seniority, is_engineering_title
 from app.resumes.extract import clean_text
 from app.suggestions.grounding import Draft, keep_grounded, remove_contact_details
 from app.suggestions.prompt import PROMPT_VERSION
@@ -25,8 +26,13 @@ def score_demo(demo: dict[str, Any]) -> dict[str, Any]:
     resume_text = clean_text("\n".join(demo["resume"]["text"]))
     resume = prepare_resume(resume_text)
     results: dict[str, MatchResponse | None] = {}
+    postings = {}
     for job in demo["jobs"]:
         description = clean_text("\n".join(job["description"]))
+        postings[job["key"]] = {
+            "seniority": find_seniority(job["title"], description),
+            "is_engineering": is_engineering_title(job["title"]),
+        }
         try:
             result = score_prepared(resume, description, job["title"])
         except NoSkillsError:
@@ -54,6 +60,7 @@ def score_demo(demo: dict[str, Any]) -> dict[str, Any]:
     return {
         "scoring_version": SCORING_VERSION,
         "prompt_version": PROMPT_VERSION,
+        "postings": postings,
         "jobs": {
             key: result
             and {

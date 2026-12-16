@@ -192,6 +192,31 @@
       ]
     },
     {
+      "key": "pay-tam",
+      "board": "pennywren",
+      "title": "Technical Account Manager",
+      "department": "Customer Success",
+      "location": "Remote - US",
+      "remote": true,
+      "days_ago": 7,
+      "closed_days_ago": null,
+      "description": [
+        "About the role",
+        "You will be the main technical contact for our largest merchants. You will join their planning calls, explain our payments API and make sure that their questions reach the right infrastructure team.",
+        "",
+        "What you will do:",
+        "• Run quarterly reviews with merchants and renew their contracts",
+        "• Show merchants how to connect to our API, with short Python examples",
+        "• Pass on what merchants ask for to our product team",
+        "",
+        "Requirements:",
+        "• REST APIs",
+        "• SQL",
+        "• Python or JavaScript",
+        "• AWS"
+      ]
+    },
+    {
       "key": "pay-office",
       "board": "pennywren",
       "title": "Office Coordinator",
@@ -369,6 +394,33 @@
         "• Elasticsearch",
         "",
         "Nice to have:",
+        "• AWS"
+      ]
+    },
+    {
+      "key": "maps-senior",
+      "board": "copperlark",
+      "title": "Senior Backend Engineer, Search",
+      "department": "Engineering",
+      "location": "Remote - US",
+      "remote": true,
+      "days_ago": 4,
+      "closed_days_ago": null,
+      "description": [
+        "About the role",
+        "You will lead the design of the search services that hikers use to find trails, and help other engineers grow.",
+        "",
+        "What you will do:",
+        "• Choose how we store and search trails, reviews and photos",
+        "• Review designs, and mentor engineers who are new to search",
+        "• Keep search fast on the busiest weekends",
+        "",
+        "Requirements:",
+        "• 6+ years of experience building backend services",
+        "• Python or Java",
+        "• PostgreSQL",
+        "• Redis",
+        "• Docker",
         "• AWS"
       ]
     },

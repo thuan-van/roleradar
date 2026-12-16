@@ -2,17 +2,30 @@
 
 import re
 from dataclasses import dataclass
+from enum import StrEnum
 
 from app.matching.extract import Mention, find_skills, skill_names, with_implied
 from app.matching.roles import Role, find_roles, role_alignment
+from app.matching.sections import preferred_spans
+from app.matching.seniority import (
+    Seniority,
+    find_seniority,
+    is_early_career,
+    is_engineering_title,
+)
 from app.matching.words import frequent_terms, stem, stems
 
-# Stored with every report. Bump it whenever a change here or in the skill data can change a score.
-SCORING_VERSION = "1"
+# Stored with every report. Bump it whenever a change here, in the skill data or in the role and
+# seniority rules can change a score.
+SCORING_VERSION = "2"
 
 SKILLS_WEIGHT = 70
 KEYWORDS_WEIGHT = 20
 ROLE_WEIGHT = 10
+
+# What's left of the total. Multiplying keeps good and bad matches in order. See ADR-016.
+NOT_ENGINEERING_FACTOR = 0.5
+TOO_SENIOR_FACTOR = 0.6
 
 PREFERRED_WEIGHT = 0.5
 FEW_SKILLS = 2
@@ -38,6 +51,21 @@ class Component:
     weight: float
 
 
+class AdjustmentReason(StrEnum):
+    """Keep in sync with ADJUSTMENT_LABELS in frontend/src/lib/matching/report.ts."""
+
+    NOT_ENGINEERING = "not_engineering"
+    TOO_SENIOR = "too_senior"
+
+
+@dataclass(frozen=True)
+class Adjustment:
+    """Points taken off the sum of the parts."""
+
+    reason: AdjustmentReason
+    points: float  # Zero or less.
+
+
 @dataclass(frozen=True)
 class MatchResult:
     score: int
@@ -50,21 +78,8 @@ class MatchResult:
     missing_keywords: list[str]
     job_roles: list[Role]
     few_skills: bool
+    adjustments: list[Adjustment]
 
-
-_PREFERRED = re.compile(
-    r"\b(?:nice[\s-]to[\s-]haves?|good to have|preferred|preferably|bonus|desired|desirable|"
-    r"(?:is|are|as) a (?:big |huge |strong )?plus|a plus|pluses|extra credit|ideally)\b",
-    re.IGNORECASE,
-)
-_HEADING = re.compile(
-    r"\b(?:requirements?|required|qualifications?|responsibilities|about|minimum|basic|must|"
-    r"benefits|skills|what you|who you|you have|you will|you'll|the role|we offer|perks)\b",
-    re.IGNORECASE,
-)
-_MAX_HEADING = 60
-_BULLET = re.compile(r"\s*(?:[-•·–]|\*(?!\*)|\d+[.)])\s*")
-_SENTENCE = re.compile(r"[^\n.;!?]*(?:[.;!?](?!\s)[^\n.;!?]*)*(?:[.;!?]|\n|$)")
 
 _ONE_OF = re.compile(
     r"\b(?:one or more|one|any|either)(?: of)?(?: (?:the following|these|our|your))?"
@@ -73,36 +88,6 @@ _ONE_OF = re.compile(
     r"|\b(?:such as|like|e\.g\.,?|for example,?)[\s:(]*$",
     re.IGNORECASE,
 )
-
-
-def _preferred_spans(text: str) -> list[tuple[int, int]]:
-    """Parts of a job description that describe optional skills."""
-    spans: list[tuple[int, int]] = []
-    in_preferred_section = False
-    offset = 0
-    for line in text.splitlines(keepends=True):
-        content = line.strip(" \t\n*#-•:")
-        is_heading = (
-            0 < len(content) <= _MAX_HEADING
-            and not _BULLET.match(line)
-            and not find_skills(content)
-            and (line.rstrip().endswith(":") or len(content.split()) <= 6)
-        )
-        if is_heading and _PREFERRED.search(content):
-            in_preferred_section = True
-        elif is_heading and (line.rstrip().endswith(":") or _HEADING.search(content)):
-            in_preferred_section = False
-
-        if in_preferred_section:
-            spans.append((offset, offset + len(line)))
-        else:
-            spans += [
-                (offset + sentence.start(), offset + sentence.end())
-                for sentence in _SENTENCE.finditer(line)
-                if _PREFERRED.search(sentence[0])
-            ]
-        offset += len(line)
-    return spans
 
 
 def _split_alternatives(text: str, run: list[Mention]) -> list[tuple[tuple[str, ...], int]]:
@@ -136,12 +121,12 @@ def _split_alternatives(text: str, run: list[Mention]) -> list[tuple[tuple[str, 
 
 
 def find_requirements(job_description: str) -> list[Requirement]:
-    preferred_spans = _preferred_spans(job_description)
+    optional = preferred_spans(job_description)
     # Alternatives -> preferred. Mentioned as required anywhere means required.
     found: dict[frozenset[str], tuple[tuple[str, ...], bool]] = {}
     for run in find_skills(job_description):
         for any_of, start in _split_alternatives(job_description, run):
-            preferred = any(low <= start < high for low, high in preferred_spans)
+            preferred = any(low <= start < high for low, high in optional)
             key = frozenset(any_of)
             first, was_preferred = found.get(key, (any_of, True))
             found[key] = (first, was_preferred and preferred)
@@ -178,10 +163,11 @@ class PreparedResume:
     text: str
     covered: dict[str, str]
     stems: set[str]
+    early_career: bool
 
 
 def prepare_resume(text: str) -> PreparedResume:
-    return PreparedResume(text, with_implied(skill_names(text)), stems(text))
+    return PreparedResume(text, with_implied(skill_names(text)), stems(text), is_early_career(text))
 
 
 def score_match(resume_text: str, job_description: str, job_title: str | None) -> MatchResult:
@@ -211,7 +197,16 @@ def score_prepared(
     if terms:
         ratios[KEYWORDS_WEIGHT] = len(matched_keywords) / len(terms)
 
-    roles = find_roles(job_title or "") or find_roles(job_description, strongest_only=True)
+    # Pasted text may have no title. Then neither the kind of job nor its level is judged.
+    title = (job_title or "").strip()
+    other_work = bool(title) and not is_engineering_title(title)
+    if other_work:
+        # Judged, and it doesn't fit. The description may still name a role, such as the teams
+        # a sales engineer helps, but that isn't the job.
+        roles = []
+        ratios[ROLE_WEIGHT] = 0
+    else:
+        roles = find_roles(title) or find_roles(job_description, strongest_only=True)
     if roles:
         ratios[ROLE_WEIGHT] = max(
             role_alignment(role, resume.text, resume.covered) for role in roles
@@ -227,6 +222,16 @@ def score_prepared(
         return Component(points=round(ratios[base_weight] * share, 1), weight=round(share, 1))
 
     exact = sum(base * ratio for base, ratio in ratios.items()) * 100 / total_weight
+    factors = []
+    if other_work:
+        factors.append((AdjustmentReason.NOT_ENGINEERING, NOT_ENGINEERING_FACTOR))
+    if title and resume.early_career and find_seniority(title, job_description) is Seniority.SENIOR:
+        factors.append((AdjustmentReason.TOO_SENIOR, TOO_SENIOR_FACTOR))
+    adjustments = []
+    for reason, factor in factors:
+        adjustments.append(Adjustment(reason, round(exact * factor - exact, 1)))
+        exact *= factor
+
     return MatchResult(
         score=int(exact + 0.5),
         skills=component(SKILLS_WEIGHT),
@@ -238,4 +243,5 @@ def score_prepared(
         missing_keywords=[term for term in terms if term not in matched_keywords],
         job_roles=roles,
         few_skills=len(requirements) <= FEW_SKILLS,
+        adjustments=adjustments,
     )

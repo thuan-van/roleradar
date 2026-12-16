@@ -17,6 +17,7 @@ from app.boards.client import (
 )
 from app.boards.normalize import Source
 from app.config import Settings, get_settings
+from app.matching.seniority import Seniority
 from app.security import Caller, get_caller
 from app.suggestions.limits import LimitReachedError, RequestLimiter, TooBusyError
 
@@ -53,6 +54,8 @@ class JobOut(StrictModel):
     description: str | None
     url: str
     posted_at: datetime | None
+    seniority: Seniority
+    is_engineering: bool
 
 
 class BoardResponse(StrictModel):

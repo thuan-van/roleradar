@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.matching.roles import Role
 from app.matching.score import (
     SCORING_VERSION,
+    AdjustmentReason,
     NoSkillsError,
     prepare_resume,
     score_match,
@@ -58,6 +59,11 @@ class ComponentOut(StrictModel):
     weight: Annotated[float, Field(ge=0, le=100)]
 
 
+class AdjustmentOut(StrictModel):
+    reason: AdjustmentReason
+    points: Annotated[float, Field(ge=-100, le=0)]
+
+
 class MatchResponse(StrictModel):
     score: Annotated[int, Field(ge=0, le=100)]
     skills: ComponentOut
@@ -69,6 +75,7 @@ class MatchResponse(StrictModel):
     missing_keywords: list[str]
     job_roles: list[Role]
     few_skills: bool
+    adjustments: list[AdjustmentOut]
     scoring_version: str = SCORING_VERSION
 
 

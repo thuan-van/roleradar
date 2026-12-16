@@ -1,6 +1,112 @@
 {
-  "scoring_version": "1",
+  "scoring_version": "2",
   "prompt_version": "1",
+  "postings": {
+    "pay-new-grad": {
+      "seniority": "entry",
+      "is_engineering": true
+    },
+    "pay-backend": {
+      "seniority": "mid",
+      "is_engineering": true
+    },
+    "pay-frontend": {
+      "seniority": "mid",
+      "is_engineering": true
+    },
+    "pay-platform": {
+      "seniority": "mid",
+      "is_engineering": true
+    },
+    "pay-security": {
+      "seniority": "mid",
+      "is_engineering": true
+    },
+    "pay-tam": {
+      "seniority": "senior",
+      "is_engineering": false
+    },
+    "pay-office": {
+      "seniority": "mid",
+      "is_engineering": false
+    },
+    "health-fullstack": {
+      "seniority": "entry",
+      "is_engineering": true
+    },
+    "health-data": {
+      "seniority": "mid",
+      "is_engineering": true
+    },
+    "health-ml": {
+      "seniority": "mid",
+      "is_engineering": true
+    },
+    "health-ios": {
+      "seniority": "mid",
+      "is_engineering": true
+    },
+    "health-support": {
+      "seniority": "mid",
+      "is_engineering": false
+    },
+    "health-intern": {
+      "seniority": "intern",
+      "is_engineering": true
+    },
+    "maps-backend": {
+      "seniority": "mid",
+      "is_engineering": true
+    },
+    "maps-senior": {
+      "seniority": "senior",
+      "is_engineering": true
+    },
+    "maps-web": {
+      "seniority": "mid",
+      "is_engineering": true
+    },
+    "maps-android": {
+      "seniority": "mid",
+      "is_engineering": true
+    },
+    "maps-infra": {
+      "seniority": "mid",
+      "is_engineering": true
+    },
+    "maps-embedded": {
+      "seniority": "mid",
+      "is_engineering": true
+    },
+    "maps-new-grad": {
+      "seniority": "entry",
+      "is_engineering": true
+    },
+    "games-tools": {
+      "seniority": "entry",
+      "is_engineering": true
+    },
+    "games-gameplay": {
+      "seniority": "mid",
+      "is_engineering": true
+    },
+    "games-online": {
+      "seniority": "mid",
+      "is_engineering": true
+    },
+    "games-qa": {
+      "seniority": "mid",
+      "is_engineering": true
+    },
+    "games-data": {
+      "seniority": "mid",
+      "is_engineering": true
+    },
+    "games-web": {
+      "seniority": "mid",
+      "is_engineering": true
+    }
+  },
   "jobs": {
     "pay-new-grad": {
       "score": 94,
@@ -47,6 +153,11 @@
         "Terraform"
       ]
     },
+    "pay-tam": {
+      "score": 26,
+      "few_skills": false,
+      "missing_skills": []
+    },
     "pay-office": null,
     "health-fullstack": {
       "score": 88,
@@ -86,7 +197,7 @@
       ]
     },
     "health-support": {
-      "score": 100,
+      "score": 44,
       "few_skills": true,
       "missing_skills": []
     },
@@ -103,6 +214,11 @@
       "missing_skills": [
         "Elasticsearch"
       ]
+    },
+    "maps-senior": {
+      "score": 60,
+      "few_skills": false,
+      "missing_skills": []
     },
     "maps-web": {
       "score": 90,
@@ -280,7 +396,8 @@
       ],
       "missing_keywords": [],
       "job_roles": [],
-      "few_skills": false
+      "few_skills": false,
+      "adjustments": []
     },
     "maps-backend": {
       "skills": {
@@ -354,7 +471,8 @@
       "job_roles": [
         "backend"
       ],
-      "few_skills": false
+      "few_skills": false,
+      "adjustments": []
     },
     "pay-platform": {
       "skills": {
@@ -441,7 +559,8 @@
       "job_roles": [
         "infrastructure"
       ],
-      "few_skills": false
+      "few_skills": false,
+      "adjustments": []
     }
   },
   "suggestions": [

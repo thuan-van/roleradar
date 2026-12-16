@@ -9,6 +9,7 @@ from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import urlsplit
 
+from app.matching.seniority import Seniority, find_seniority, is_engineering_title
 from app.resumes.extract import clean_text
 
 MAX_JOBS = 2_000
@@ -43,6 +44,8 @@ class NormalizedJob:
     description: str | None
     url: str
     posted_at: datetime | None
+    seniority: Seniority
+    is_engineering: bool
 
 
 @dataclass(frozen=True)
@@ -141,16 +144,18 @@ def _job(
     clean_url = _web_url(url)
     if clean_title is None or clean_url is None:
         return None
-    text = clean_text(description[: MAX_HTML_CHARACTERS * 2])
+    text = clean_text(description[: MAX_HTML_CHARACTERS * 2])[:MAX_DESCRIPTION_CHARACTERS].rstrip()
     return NormalizedJob(
         external_id=identifier,
         title=clean_title,
         department=department,
         location=location,
         remote=remote,
-        description=text[:MAX_DESCRIPTION_CHARACTERS].rstrip() or None,
+        description=text or None,
         url=clean_url,
         posted_at=posted_at,
+        seniority=find_seniority(clean_title, text),
+        is_engineering=is_engineering_title(clean_title),
     )
 
 
