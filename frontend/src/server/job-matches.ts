@@ -1,6 +1,7 @@
 import "server-only";
 
 import { and, asc, count, eq, inArray, isNull, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
 import { getDb, schema } from "@/db";
@@ -89,7 +90,21 @@ export async function listBacklogs(
 
 type Batch = { version: string; limit: number; timeoutMs: number };
 
-/** Scores up to `limit` of a user's postings, newest first. Returns how many were saved. */
+/**
+ * What to score first, as only some postings are scored at a time. Outdated scores come first: they
+ * still rank in the feed, so a wrong one would stay on top. Then the postings the feed shows by
+ * default, then other engineering jobs, and the newest of each.
+ */
+const outdated = alias(jobMatches, "outdated");
+const URGENCY = [
+  sql`${outdated.score} IS NULL`,
+  sql`CASE WHEN ${jobs.isEngineering} IS FALSE THEN 2
+    WHEN ${jobs.seniority} IN ('intern', 'entry') THEN 0 ELSE 1 END`,
+  sql`${jobs.postedAt} DESC NULLS LAST`,
+  jobs.id,
+];
+
+/** Scores up to `limit` of a user's postings. Returns how many were saved. */
 async function scoreBatch(
   userId: string,
   send: BackendFetch,
@@ -111,8 +126,16 @@ async function scoreBatch(
     )
     .innerJoin(resumes, and(eq(resumes.id, resume.id), eq(resumes.userId, userId)))
     .leftJoin(jobMatches, upToDate(version))
+    .leftJoin(
+      outdated,
+      and(
+        eq(outdated.userId, resumes.userId),
+        eq(outdated.resumeId, resumes.id),
+        eq(outdated.jobId, jobs.id),
+      ),
+    )
     .where(and(isNull(jobs.closedAt), isNull(jobMatches.id)))
-    .orderBy(sql`${jobs.postedAt} DESC NULLS LAST`, jobs.id)
+    .orderBy(...URGENCY)
     .limit(limit);
   if (postings.length === 0) return 0;
 

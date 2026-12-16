@@ -119,6 +119,7 @@ function buildRows(tx, passwordHash) {
       remote: job.remote,
       description: description(job),
       url: jobUrl(job),
+      ...scores.postings[job.key],
       posted_at: daysAgo(job.days_ago),
       closed_at: job.closed_days_ago === null ? null : daysAgo(job.closed_days_ago),
       created_at: daysAgo(job.days_ago),

@@ -42,6 +42,12 @@ const createdAt = () =>
 export const jobSource = pgEnum("job_source", ["greenhouse", "lever"]);
 
 /**
+ * The level a posting is for, in order. Keep in sync with Seniority in
+ * backend/app/matching/seniority.py. "entry" includes new grads, "senior" staff and managers.
+ */
+export const jobSeniority = pgEnum("job_seniority", ["intern", "entry", "mid", "senior"]);
+
+/**
  * Triage state of a matched job in the discovery feed. Deliberately has no "applied": whether
  * someone applied is recorded only in `applications`. See DECISIONS.md, ADR-006.
  */
@@ -221,6 +227,9 @@ export const jobs = pgTable(
     remote: boolean("remote").notNull().default(false),
     description: text("description"),
     url: text("url").notNull(),
+    /** Both are worked out by FastAPI. Null until the board's next sync, for older postings. */
+    seniority: jobSeniority("seniority"),
+    isEngineering: boolean("is_engineering"),
     postedAt: timestamp("posted_at", { withTimezone: true, mode: "date" }),
     /** When a sync found the posting gone from its board. Null while it's open. */
     closedAt: timestamp("closed_at", { withTimezone: true, mode: "date" }),
@@ -540,6 +549,7 @@ export type NewJob = typeof jobs.$inferInsert;
 export type JobMatch = typeof jobMatches.$inferSelect;
 export type NewJobMatch = typeof jobMatches.$inferInsert;
 export type JobSource = (typeof jobSource.enumValues)[number];
+export type JobSeniority = (typeof jobSeniority.enumValues)[number];
 export type MatchStatus = (typeof matchStatus.enumValues)[number];
 export type Application = typeof applications.$inferSelect;
 export type ApplicationEvent = typeof applicationEvents.$inferSelect;

@@ -307,6 +307,8 @@ const INCOMING = {
   remote: sql`excluded.remote`,
   description: sql`excluded.description`,
   url: sql`excluded.url`,
+  seniority: sql`excluded.seniority`,
+  isEngineering: sql`excluded.is_engineering`,
   postedAt: sql`excluded.posted_at`,
   closedAt: sql`excluded.closed_at`, // Always null: a posting that's listed is open.
 };
@@ -328,10 +330,11 @@ async function savePostings(
   board: ClaimedBoard,
   result: BoardResult,
 ): Promise<void> {
-  const rows = result.jobs.map(({ external_id, posted_at, ...job }) => ({
+  const rows = result.jobs.map(({ external_id, posted_at, is_engineering, ...job }) => ({
     ...job,
     externalId: external_id,
     postedAt: posted_at,
+    isEngineering: is_engineering,
     source: board.source,
     boardId: board.id,
     company: board.company,

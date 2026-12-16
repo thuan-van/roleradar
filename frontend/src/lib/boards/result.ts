@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { jobSeniority } from "@/db/schema";
+
 export const MAX_TRACKED_BOARDS = 20;
 /** Across all users, so the shared postings fit in a free database. */
 export const MAX_TOTAL_BOARDS = 100;
@@ -55,6 +57,9 @@ export const boardResultSchema = z.object({
         .datetime({ offset: true })
         .transform((value) => new Date(value))
         .nullable(),
+      // Null if FastAPI is still an older version, as it can be during a release.
+      seniority: z.enum(jobSeniority.enumValues).nullable().default(null),
+      is_engineering: z.boolean().nullable().default(null),
     }),
   ),
   /** Postings that couldn't be read. They may still be open. */
