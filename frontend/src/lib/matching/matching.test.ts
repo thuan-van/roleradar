@@ -14,11 +14,21 @@ import {
   TOO_SHORT,
   UNAVAILABLE,
 } from "./input";
-import { ADJUSTMENT_LABELS, describeRequirement, matchResultSchema, ROLE_LABELS } from "./report";
+import {
+  ADJUSTMENT_LABELS,
+  describeRequirement,
+  matchResultSchema,
+  ROLE_LABELS,
+  SCORING_VERSION,
+} from "./report";
 
 const backend = (path: string) =>
   readFileSync(new URL(`../../../../backend/app/${path}`, import.meta.url), "utf8");
 const job = "x".repeat(100);
+
+test("the scoring version matches the backend's", () => {
+  expect(backend("matching/score.py")).toContain(`\nSCORING_VERSION = "${SCORING_VERSION}"\n`);
+});
 
 test("the limits match the backend's", () => {
   const source = backend("api/match.py");

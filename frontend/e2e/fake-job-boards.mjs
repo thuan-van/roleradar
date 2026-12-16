@@ -1,8 +1,9 @@
 /**
  * A stand-in for the Greenhouse and Lever APIs: `node e2e/fake-job-boards.mjs <port>`.
  *
- * Knows the Greenhouse board "stripe" and the Lever board "palantir". POST /mode/<mode> changes
- * how both reply: "normal", "changed" (Stripe's first posting is gone), "limited" or "broken".
+ * Knows the Greenhouse boards "stripe" and "datadog" and the Lever board "palantir". POST
+ * /mode/<mode> changes how they reply: "normal", "changed" (Stripe's first posting is gone),
+ * "stripe-down", "limited" or "broken".
  */
 import { createServer } from "node:http";
 
@@ -39,6 +40,17 @@ const PALANTIR = [
     additionalPlain: "",
   },
 ];
+/** Enough for three pages in the US, plus one posting in London and one in French. */
+const FRENCH =
+  "&lt;p&gt;Vous allez concevoir des solutions pour nos clients avec une équipe de développeurs. " +
+  "Vous travaillez en Python et vous participez à la vie de l'équipe dans nos bureaux.&lt;/p&gt;";
+const DATADOG = [
+  ...Array.from({ length: 60 }, (_, n) =>
+    greenhouse(100 + n, `Software Engineer, New Grad ${n + 1}`, "New York, NY"),
+  ),
+  greenhouse(201, "Software Engineer Intern, London", "London, United Kingdom"),
+  { ...greenhouse(202, "Software Engineer Intern, Paris", "Paris, France"), content: FRENCH },
+].map((job) => ({ ...job, company_name: "Datadog", id: job.id + 1000 }));
 
 let mode = "normal";
 
@@ -55,7 +67,9 @@ createServer((req, res) => {
     if (req.url === "/") return reply(200, { mode });
     if (mode === "limited") return reply(429, {}, { "retry-after": "120" });
     if (mode === "broken") return reply(200, "<html>Down for maintenance</html>");
+    if (req.url === "/v1/boards/datadog/jobs?content=true") return reply(200, { jobs: DATADOG });
     if (req.url === "/v1/boards/stripe/jobs?content=true") {
+      if (mode === "stripe-down") return reply(500, {});
       return reply(200, { jobs: mode === "changed" ? STRIPE.slice(1) : STRIPE });
     }
     if (req.url === "/v0/postings/palantir?mode=json") return reply(200, PALANTIR);

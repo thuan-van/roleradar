@@ -69,7 +69,8 @@ test("a scheduled run syncs boards and ranks the feed, without an LLM", async ({
   await runSchedule(request);
   expect(await llmCalls()).toBe(before);
   const [{ synced }] = await sql`
-    SELECT count(*)::int AS synced FROM job_boards WHERE last_synced_at > now() - interval '1 hour'`;
+    SELECT count(*)::int AS synced FROM job_boards
+    WHERE last_synced_at > now() - interval '1 hour' AND token IN ('stripe', 'palantir')`;
   await sql.end();
   expect(synced).toBe(2);
 
@@ -100,10 +101,12 @@ test("new postings can be scored without waiting, with the same score as a repor
 
   await page.goto(EVERYTHING);
   await expect(postings(page).first()).toBeVisible();
-  await expect(page.getByText(/^Match \d+$/)).toHaveCount(0);
-  await page.getByRole("button", { name: "Score new and outdated postings" }).click();
-  await expect(page.getByText(/^Checked \d+ postings\.$/)).toBeVisible();
   const designer = postings(page).filter({ hasText: "Product Designer" });
+  // Not an early-career engineering role, so uploading a resume didn't score it.
+  await expect(page.getByRole("button", { name: "Score new and outdated postings" })).toBeEnabled();
+  await expect(designer.getByText(/^Match \d+$/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Score new and outdated postings" }).click();
+  await expect(page.getByText(/^Checked \d+ postings?\.$/)).toBeVisible();
   const badge = await designer.getByText(/^Match \d+$/).textContent();
   await page.getByRole("button", { name: "Score new and outdated postings" }).click();
   await expect(page.getByText("Every open posting has been checked.")).toBeVisible();

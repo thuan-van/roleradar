@@ -55,13 +55,13 @@ test("follow companies, filter postings, save one and score it", async ({ page, 
   await expect(page.getByLabel("Sort by")).toHaveValue("best");
   await expect(postings(page)).toHaveCount(2);
   await expect(page.getByText("1 at other levels or in other roles")).toBeVisible();
-  await page.getByRole("link", { name: "Remote only" }).click();
+  await page.getByRole("link", { name: /^[✓+] Remote$/ }).click();
   await expect(page.getByText("No postings match.")).toBeVisible();
   await page.getByRole("link", { name: "Show all" }).click();
   await expect(page).toHaveURL(/remote=1/);
   await expect(postings(page)).toHaveCount(1);
   await expect(postings(page)).toContainText("Product Designer");
-  await page.getByRole("link", { name: "Remote only" }).click();
+  await page.getByRole("link", { name: /^[✓+] Remote$/ }).click();
   await expect(postings(page)).toHaveCount(3);
   await page.getByRole("link", { name: "Mid-level" }).click();
   await expect(postings(page)).toHaveCount(2);

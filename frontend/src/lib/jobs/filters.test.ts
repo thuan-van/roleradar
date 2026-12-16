@@ -17,6 +17,7 @@ const DEFAULTS = {
   senior: false,
   roles: "engineering",
   remote: false,
+  intl: false,
   page: 1,
 };
 
@@ -45,10 +46,11 @@ test("filters survive a round trip through the URL", () => {
     senior: "1",
     roles: "all",
     remote: "1",
+    intl: "1",
     page: "2",
   });
   const params = new URL(jobsUrl(filters), "http://x").searchParams;
-  expect(filters).toMatchObject({ sort: "newest", mid: true, senior: true, remote: true });
+  expect(filters).toMatchObject({ sort: "newest", mid: true, senior: true, remote: true, intl: true });
   expect(parseFilters(Object.fromEntries(params))).toEqual(filters);
   expect(jobsUrl(parseFilters({}))).toBe("/jobs");
 });

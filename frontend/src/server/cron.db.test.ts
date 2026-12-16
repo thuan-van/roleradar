@@ -5,6 +5,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { getDb, schema } from "@/db";
 import type { BoardResult } from "@/lib/boards/result";
 import { parseFilters } from "@/lib/jobs/filters";
+import { SCORING_VERSION } from "@/lib/matching/report";
 
 import { saveJobAsApplication } from "./applications";
 import type { BackendFetch } from "./backend-client";
@@ -36,6 +37,8 @@ const job = (id: string, changes: Partial<BoardResult["jobs"][number]> = {}) => 
   posted_at: new Date("2026-12-01T00:00:00Z"),
   seniority: null,
   is_engineering: null,
+  is_us: null,
+  is_english: null,
   ...changes,
 });
 const result = (...jobs: BoardResult["jobs"]): BoardResult => ({ company: null, jobs, skipped: 0 });
@@ -494,4 +497,50 @@ test("outdated scores are replaced first, then the postings the feed shows by de
     "Engineer account",
     20,
   ]);
+});
+
+test("early-career scoring leaves the rest alone", async () => {
+  await follow(
+    ALICE,
+    "acme",
+    result(
+      job("intern", { seniority: "intern", is_engineering: true }),
+      job("grad", { seniority: "entry", is_engineering: true, is_us: false }),
+      job("unknown"),
+      job("senior", { seniority: "senior", is_engineering: true }),
+      job("sales", { seniority: "entry", is_engineering: false }),
+    ),
+  );
+  await resume(ALICE, "Python 80");
+  expect(await listBacklogs("1", ALICE, "early")).toEqual([{ userId: ALICE, total: 3 }]);
+  const limits = { version: "1", max: 20, timeLeft: () => 60_000 };
+  expect(await scoreUser(ALICE, send, { ...limits, scope: "early" })).toMatchObject({ scored: 3 });
+  expect(await listBacklogs("1", ALICE, "early")).toEqual([]);
+  expect(await listBacklogs("1", ALICE)).toEqual([{ userId: ALICE, total: 2 }]);
+  expect(await scoreUser(ALICE, send, limits)).toMatchObject({ scored: 2 });
+});
+
+test("an outdated score says why", async () => {
+  const boardId = await follow(ALICE, "acme", result(job("1"), job("none")));
+  await resume(ALICE, "Python 80");
+  fake.scores = { "Engineer none": null };
+  const outdated = async () =>
+    Object.fromEntries(
+      (await listJobs(ALICE, parseFilters({}))).jobs.map((item) => [item.title, item.outdated]),
+    );
+  const limits = { max: 20, timeLeft: () => 60_000 };
+
+  await scoreUser(ALICE, send, { ...limits, version: "1" });
+  // Without a score there is nothing to mark.
+  expect(await outdated()).toEqual({ "Engineer 1": "rules", "Engineer none": null });
+
+  fake.version = SCORING_VERSION;
+  await scoreUser(ALICE, send, { ...limits, version: SCORING_VERSION });
+  expect(await outdated()).toEqual({ "Engineer 1": null, "Engineer none": null });
+
+  await makeDue(boardId);
+  const claim = await claimSync(ALICE, boardId);
+  if (!("board" in claim)) throw new Error(claim.problem);
+  await finishSync(claim.board, result(job("1", { description: `${TEXT} Java` }), job("none")));
+  expect(await outdated()).toEqual({ "Engineer 1": "posting", "Engineer none": null });
 });

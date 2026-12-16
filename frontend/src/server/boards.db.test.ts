@@ -36,6 +36,8 @@ const job = (id: string, changes: Partial<BoardResult["jobs"][number]> = {}) => 
   posted_at: new Date("2026-12-01T00:00:00Z"),
   seniority: null,
   is_engineering: null,
+  is_us: null,
+  is_english: null,
   ...changes,
 });
 const result = (...jobs: BoardResult["jobs"]): BoardResult => ({
@@ -196,6 +198,9 @@ test("a user can't see, save or sync anything from a board they don't follow", a
     jobs: [],
     total: 0,
     hidden: 0,
+    abroad: 0,
+    page: 1,
+    pages: 1,
   });
   expect(await getJob(BOB, id)).toBeNull();
   expect(await saveJobAsApplication(BOB, id)).toBeNull();
@@ -318,11 +323,10 @@ test("filters and search", async () => {
   expect(await titles(ALICE, { q: "%" })).toEqual(["100% Remote Designer"]);
   // Undated postings come last.
   expect((await list(ALICE)).at(-1)?.title).toBe("Software Intern");
-  expect(await listJobs(ALICE, parseFilters({ page: "9" }))).toEqual({
-    jobs: [],
-    total: 3,
-    hidden: 0,
-  });
+  // A page past the end shows the last one.
+  const past = await listJobs(ALICE, parseFilters({ page: "9" }));
+  expect(past).toMatchObject({ total: 3, hidden: 0, abroad: 0, page: 1, pages: 1 });
+  expect(past.jobs).toHaveLength(3);
 });
 
 test("the feed shows early-career engineering jobs unless asked for more", async () => {
@@ -371,4 +375,49 @@ test("a sync classifies postings stored before, without making their scores stal
   expect(before).toMatchObject({ seniority: null, isEngineering: null });
   expect(after).toMatchObject({ seniority: "entry", isEngineering: true });
   expect(after.contentVersion).toBe(before.contentVersion);
+});
+
+test("the feed is for the US and in English unless asked for more", async () => {
+  const entry = { seniority: "entry", is_engineering: true } as const;
+  await follow(
+    ALICE,
+    ACME,
+    result(
+      job("us", { ...entry, is_us: true, is_english: true }),
+      job("london", { ...entry, is_us: false, is_english: true }),
+      job("french", { ...entry, is_us: true, is_english: false }),
+      // Nobody could tell, or stored before postings were classified.
+      job("unknown", entry),
+      job("senior", { seniority: "senior", is_engineering: true, is_us: true }),
+      job("senior-paris", { seniority: "senior", is_engineering: true, is_us: false }),
+    ),
+  );
+  const view = async (filters: Record<string, string> = {}) => {
+    const { jobs, total, hidden, abroad } = await listJobs(ALICE, parseFilters(filters));
+    expect(jobs).toHaveLength(total);
+    return [jobs.map(({ title }) => title.replace("Engineer ", "")).sort(), { hidden, abroad }];
+  };
+  // Each count is exactly what its link adds.
+  expect(await view()).toEqual([["unknown", "us"], { hidden: 1, abroad: 2 }]);
+  expect(await view({ intl: "1" })).toEqual([
+    ["french", "london", "unknown", "us"],
+    { hidden: 2, abroad: 0 },
+  ]);
+  expect(await view({ mid: "1", senior: "1", roles: "all" })).toEqual([
+    ["senior", "unknown", "us"],
+    { hidden: 0, abroad: 3 },
+  ]);
+});
+
+test("pages are counted, and one past the end shows the last", async () => {
+  const ids = Array.from({ length: 30 }, (_, n) => String(n));
+  await follow(ALICE, ACME, result(...ids.map((id) => job(id))));
+  const page = async (number: string) => {
+    const { jobs, page, pages } = await listJobs(ALICE, parseFilters({ page: number }));
+    return { ids: jobs.map(({ id }) => id), page, pages };
+  };
+  const [first, last, past] = [await page("1"), await page("2"), await page("9")];
+  expect(first).toMatchObject({ page: 1, pages: 2 });
+  expect(new Set([...first.ids, ...last.ids]).size).toBe(30);
+  expect(past).toEqual(last);
 });
