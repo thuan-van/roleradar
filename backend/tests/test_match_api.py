@@ -36,7 +36,16 @@ def test_scores_and_explains(client):
         {"any_of": ["Docker"], "preferred": False, "matched_by": None}
     ]
     assert body["job_roles"] == ["backend"]
-    assert body["scoring_version"] == "1"
+    assert body["adjustments"] == []
+    assert body["scoring_version"] == "2"
+
+
+def test_adjustments_are_explained(client):
+    body = client.post("/api/v1/match", json=BODY | {"job_title": "Sales Engineer"}).json()
+    [adjustment] = body["adjustments"]
+    assert adjustment["reason"] == "not_engineering"
+    assert adjustment["points"] < 0
+    assert body["job_roles"] == []
 
 
 def test_no_skills_has_a_code(client):

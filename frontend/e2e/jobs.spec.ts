@@ -6,6 +6,7 @@ import { printPdf, signUp, upload } from "./helpers";
 import { test } from "./test";
 
 const BOARDS = "http://localhost:8400";
+const EVERYTHING = "/jobs?mid=1&senior=1&roles=all";
 
 const setMode = (page: Page, mode: "normal" | "changed" | "limited" | "broken") =>
   page.request.post(`${BOARDS}/mode/${mode}`);
@@ -43,29 +44,56 @@ test("follow companies, filter postings, save one and score it", async ({ page, 
   await expect(page.getByText("Added Stripe.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Stripe, following" })).toBeDisabled();
   await page
-    .getByLabel("Careers page link or board name")
+    .getByLabel("Greenhouse or Lever board URL or slug")
     .fill("https://jobs.lever.co/palantir/some-posting");
   await page.getByRole("button", { name: "Follow", exact: true }).click();
   await expect(page.getByText("Added Palantir.")).toBeVisible();
   await expect(followed(page)).toHaveCount(2);
 
+  // Only early-career engineering roles at first. The designer is neither.
   await page.goto("/jobs");
+  await expect(page.getByLabel("Sort by")).toHaveValue("best");
+  await expect(postings(page)).toHaveCount(2);
+  await expect(page.getByText("1 at other levels or in other roles")).toBeVisible();
+  await page.getByRole("link", { name: "Remote only" }).click();
+  await expect(page.getByText("No postings match.")).toBeVisible();
+  await page.getByRole("link", { name: "Show all" }).click();
+  await expect(page).toHaveURL(/remote=1/);
+  await expect(postings(page)).toHaveCount(1);
+  await expect(postings(page)).toContainText("Product Designer");
+  await page.getByRole("link", { name: "Remote only" }).click();
   await expect(postings(page)).toHaveCount(3);
+  await page.getByRole("link", { name: "Mid-level" }).click();
+  await expect(postings(page)).toHaveCount(2);
+  await page.getByRole("link", { name: "Non-engineering" }).click();
+  await expect(page).not.toHaveURL(/roles=all/);
+  await page.getByRole("link", { name: "Clear" }).click();
+  await expect(page).toHaveURL(/\/jobs$/);
+
   await page.getByLabel("Source").selectOption("Lever");
   await page.getByRole("button", { name: "Search" }).click();
   await expect(postings(page)).toHaveCount(1);
   await expect(postings(page)).toContainText("Forward Deployed Engineer Intern");
   await page.getByRole("link", { name: "Clear" }).click();
-  await expect(postings(page)).toHaveCount(3);
+  await expect(postings(page)).toHaveCount(2);
+  // A search keeps the toggles.
+  await page.getByRole("link", { name: "Senior / Staff+" }).click();
+  await expect(page).toHaveURL(/senior=1/);
   await page.getByLabel("Search").fill("engineer york");
   await page.getByRole("button", { name: "Search" }).click();
   await expect(postings(page)).toHaveCount(1);
+  await expect(page).toHaveURL(/senior=1/);
+  const apply = page.getByRole("link", { name: "Apply on Company Site: Software Engineer, New Grad" });
+  await expect(apply).toHaveAttribute("href", "https://stripe.com/jobs/1");
 
   // The description is text. Its script was removed, and none of it ran.
   await page.getByRole("link", { name: "Software Engineer, New Grad", exact: true }).click();
   await expect(page.getByText("• PostgreSQL & Kubernetes")).toBeVisible();
   await expect(page.getByText("hacked")).toHaveCount(0);
   expect(await page.evaluate(() => "hacked" in window)).toBe(false);
+  await expect(apply).toHaveAttribute("href", "https://stripe.com/jobs/1");
+  await expect(apply).toHaveAttribute("target", "_blank");
+  await expect(apply).toHaveAttribute("rel", "noopener noreferrer");
 
   await page.getByRole("button", { name: "Save: Software Engineer, New Grad" }).click();
   await expect(page.getByRole("link", { name: /^View application/ })).toBeVisible();
@@ -105,6 +133,7 @@ test("syncing closes removed postings, and failures change nothing", async ({ pa
   await page.goto("/jobs?status=closed");
   await expect(postings(page)).toHaveCount(1);
   await expect(postings(page)).toContainText("Software Engineer, New Grad");
+  await expect(page.getByRole("link", { name: /^Apply/ })).toHaveCount(0);
 
   await page.goto("/jobs/boards");
   await page.getByRole("button", { name: "Pause Stripe" }).click();
@@ -118,7 +147,7 @@ test("syncing closes removed postings, and failures change nothing", async ({ pa
 test("bad boards are refused with a reason", async ({ page }) => {
   await signUp(page, "bad-board@example.com");
   await page.goto("/jobs/boards");
-  const board = page.getByLabel("Careers page link or board name");
+  const board = page.getByLabel("Greenhouse or Lever board URL or slug");
   const add = page.getByRole("button", { name: "Follow", exact: true });
 
   await board.fill("https://boards.greenhouse.io.evil.com/stripe");
@@ -138,7 +167,7 @@ test("another user can't open a posting from a board they don't follow", async (
 }) => {
   await signUp(page, "jobs-owner@example.com");
   await follow(page, "Stripe");
-  await page.goto("/jobs");
+  await page.goto(EVERYTHING);
   await page.getByRole("link", { name: "Product Designer", exact: true }).click();
   await page.waitForURL(/\/jobs\/[0-9a-f-]{36}$/);
 

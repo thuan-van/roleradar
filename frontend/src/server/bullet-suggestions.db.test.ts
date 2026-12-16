@@ -49,6 +49,7 @@ async function addReport(userId: string) {
       missing_keywords: [],
       job_roles: [],
       few_skills: true,
+      adjustments: [],
     },
     scoringVersion: "1",
   });

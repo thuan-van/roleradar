@@ -8,6 +8,7 @@ import { test } from "./test";
 const ENDPOINT = "/api/internal/cron/sync-boards";
 const ANTHROPIC = "http://localhost:8300";
 const BOARDS = "http://localhost:8400";
+const EVERYTHING = "/jobs?mid=1&senior=1&roles=all";
 
 const postings = (page: Page) => page.getByRole("list", { name: "Postings" }).getByRole("listitem");
 
@@ -73,11 +74,9 @@ test("a scheduled run syncs boards and ranks the feed, without an LLM", async ({
   expect(synced).toBe(2);
 
   // One of Stripe's postings closed. Palantir's is too short to score, so it's last.
-  await page.goto("/jobs");
+  await page.goto(EVERYTHING);
   await expect(postings(page)).toHaveCount(2);
-  await page.getByLabel("Sort by").selectOption("Best matches");
-  await page.getByRole("button", { name: "Search" }).click();
-  await expect(page).toHaveURL(/sort=best/);
+  await expect(page.getByLabel("Sort by")).toHaveValue("best");
   await expect(postings(page).first()).toContainText("Product Designer");
   await expect(postings(page).first()).toContainText(/Match \d+/);
   await expect(postings(page).last()).not.toContainText("Match");
@@ -99,17 +98,19 @@ test("new postings can be scored without waiting, with the same score as a repor
   await upload(page, "cv.pdf", await printPdf(browser, "<p>Python and PostgreSQL developer</p>"));
   await expect(page.getByRole("status")).toHaveText("Resume uploaded");
 
-  await page.goto("/jobs");
+  await page.goto(EVERYTHING);
   await expect(postings(page).first()).toBeVisible();
   await expect(page.getByText(/^Match \d+$/)).toHaveCount(0);
-  await page.getByRole("button", { name: "Score new postings" }).click();
+  await page.getByRole("button", { name: "Score new and outdated postings" }).click();
   await expect(page.getByText(/^Checked \d+ postings\.$/)).toBeVisible();
   const designer = postings(page).filter({ hasText: "Product Designer" });
   const badge = await designer.getByText(/^Match \d+$/).textContent();
-  await page.getByRole("button", { name: "Score new postings" }).click();
+  await page.getByRole("button", { name: "Score new and outdated postings" }).click();
   await expect(page.getByText("Every open posting has been checked.")).toBeVisible();
 
   await designer.getByRole("button", { name: "Score my resume: Product Designer" }).click();
   await page.waitForURL(/\/match\/[0-9a-f-]{36}$/);
   await expect(page.getByLabel("Match score")).toContainText(badge!.replace("Match ", ""));
+  // The report says why a job that isn't engineering scores low.
+  await expect(page.getByText("Not an engineering role")).toBeVisible();
 });

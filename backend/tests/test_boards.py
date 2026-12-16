@@ -70,6 +70,7 @@ def test_greenhouse_posting():
     assert job.description == "About\n\nR&D team\n\n• Python"
     assert job.posted_at is not None
     assert job.posted_at.isoformat() == "2026-11-20T02:12:00+00:00"
+    assert (job.seniority, job.is_engineering) == ("entry", True)
 
 
 def test_lever_posting():
@@ -80,6 +81,12 @@ def test_lever_posting():
     assert job.remote is False
     assert job.description == "Build things.\n\nWhat you need\n• Go\n• SQL\n\nGreat benefits."
     assert job.posted_at is not None and job.posted_at.year == 2023
+
+
+def test_years_in_the_description_set_the_level():
+    lists = [{"text": "What you need", "content": "<li>6+ years of experience</li>"}]
+    [job] = normalize(Source.LEVER, [lever_job(lists=lists)]).jobs
+    assert job.seniority == "senior"
 
 
 def test_html_becomes_plain_text():

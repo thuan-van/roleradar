@@ -249,6 +249,46 @@ def test_the_title_decides_the_role_before_the_description():
     assert score_match("", BACKEND_JOB, "Software Engineer").job_roles == [Role.BACKEND]
 
 
+STUDENT = "B.S. expected May 2027. Python, Docker, SQL. Built backend services."
+JOB = "Python, Docker and SQL."
+
+
+@pytest.mark.parametrize(
+    ("title", "resume", "score", "reasons"),
+    [
+        ("Backend Engineer", STUDENT, 100, []),
+        ("Software Engineer, New Grad", STUDENT, 100, []),
+        ("Technical Account Manager", STUDENT, 26, ["not_engineering", "too_senior"]),
+        ("Support Engineer", STUDENT, 44, ["not_engineering"]),
+        ("Staff Backend Engineer", STUDENT, 60, ["too_senior"]),
+        # Not a student's resume, or no sign either way.
+        ("Staff Backend Engineer", STUDENT + " Senior Software Engineer.", 100, []),
+        ("Staff Backend Engineer", "Python, Docker, SQL. Backend.", 100, []),
+        # Nothing to judge the kind of job or its level by.
+        (None, STUDENT, 100, []),
+        (" ", STUDENT, 100, []),
+    ],
+)
+def test_jobs_that_do_not_suit_the_person_score_lower(title, resume, score, reasons):
+    result = score_match(resume, JOB, title)
+    assert result.score == score
+    assert [item.reason for item in result.adjustments] == reasons
+    parts = (result.skills, result.keywords, result.role, *result.adjustments)
+    assert sum(part.points for part in parts) == pytest.approx(score, abs=0.7)
+
+
+def test_other_work_gets_no_role_points_whatever_its_description_names():
+    job = "Help our backend and infrastructure teams. Python, Docker and SQL."
+    result = score_match(STUDENT, job, "Solutions Architect")
+    assert result.job_roles == []
+    assert (result.role.points, result.role.weight) == (0, 12.5)
+
+
+def test_years_in_the_description_make_a_plain_title_senior():
+    job = "6+ years of experience with Python, Docker and SQL."
+    assert score_match(STUDENT, job, "Software Engineer").score == 60
+
+
 @pytest.mark.parametrize(
     "unit",
     ["Python or ", "a ", "\n", "- one of ", "C/", "Go ", " ", "x", "data ", "Nice to have\n"],

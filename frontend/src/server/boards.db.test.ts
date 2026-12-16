@@ -34,6 +34,8 @@ const job = (id: string, changes: Partial<BoardResult["jobs"][number]> = {}) => 
   description: "Python and SQL",
   url: `https://acme.com/${id}`,
   posted_at: new Date("2026-12-01T00:00:00Z"),
+  seniority: null,
+  is_engineering: null,
   ...changes,
 });
 const result = (...jobs: BoardResult["jobs"]): BoardResult => ({
@@ -190,7 +192,11 @@ test("a user can't see, save or sync anything from a board they don't follow", a
   await makeDue(boardId);
 
   expect(await listTrackedBoards(BOB)).toEqual([]);
-  expect(await listJobs(BOB, parseFilters({ board: boardId }))).toEqual({ jobs: [], total: 0 });
+  expect(await listJobs(BOB, parseFilters({ board: boardId }))).toEqual({
+    jobs: [],
+    total: 0,
+    hidden: 0,
+  });
   expect(await getJob(BOB, id)).toBeNull();
   expect(await saveJobAsApplication(BOB, id)).toBeNull();
   expect(await claimSync(BOB, boardId)).toEqual({ problem: "not_tracked" });
@@ -312,5 +318,57 @@ test("filters and search", async () => {
   expect(await titles(ALICE, { q: "%" })).toEqual(["100% Remote Designer"]);
   // Undated postings come last.
   expect((await list(ALICE)).at(-1)?.title).toBe("Software Intern");
-  expect(await listJobs(ALICE, parseFilters({ page: "9" }))).toEqual({ jobs: [], total: 3 });
+  expect(await listJobs(ALICE, parseFilters({ page: "9" }))).toEqual({
+    jobs: [],
+    total: 3,
+    hidden: 0,
+  });
+});
+
+test("the feed shows early-career engineering jobs unless asked for more", async () => {
+  await follow(
+    ALICE,
+    ACME,
+    result(
+      job("intern", { seniority: "intern", is_engineering: true }),
+      job("entry", { seniority: "entry", is_engineering: true, remote: true }),
+      job("mid", { seniority: "mid", is_engineering: true, remote: true }),
+      job("senior", { seniority: "senior", is_engineering: true }),
+      job("sales", { seniority: "entry", is_engineering: false }),
+      job("manager", { seniority: "senior", is_engineering: false }),
+      // Stored before postings were classified.
+      job("unknown"),
+    ),
+  );
+  const view = async (filters: Record<string, string> = {}) => {
+    const { jobs, total, hidden } = await listJobs(ALICE, parseFilters(filters));
+    expect(jobs).toHaveLength(total);
+    return { hidden, shown: jobs.map(({ title }) => title.replace("Engineer ", "")).sort() };
+  };
+
+  expect(await view()).toEqual({ shown: ["entry", "intern", "unknown"], hidden: 4 });
+  expect(await view({ mid: "1" })).toEqual({
+    shown: ["entry", "intern", "mid", "unknown"],
+    hidden: 3,
+  });
+  expect(await view({ senior: "1" })).toEqual({
+    shown: ["entry", "intern", "senior", "unknown"],
+    hidden: 3,
+  });
+  expect(await view({ roles: "all" })).toEqual({
+    shown: ["entry", "intern", "sales", "unknown"],
+    hidden: 3,
+  });
+  expect(await view({ remote: "1" })).toEqual({ shown: ["entry"], hidden: 1 });
+  expect(await view({ mid: "1", senior: "1", roles: "all" })).toMatchObject({ hidden: 0 });
+});
+
+test("a sync classifies postings stored before, without making their scores stale", async () => {
+  const boardId = await follow(ALICE, ACME, result(job("1")));
+  const before = (await getDb().select().from(schema.jobs))[0];
+  await resync(boardId, result(job("1", { seniority: "entry", is_engineering: true })));
+  const after = (await getDb().select().from(schema.jobs))[0];
+  expect(before).toMatchObject({ seniority: null, isEngineering: null });
+  expect(after).toMatchObject({ seniority: "entry", isEngineering: true });
+  expect(after.contentVersion).toBe(before.contentVersion);
 });

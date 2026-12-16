@@ -52,6 +52,7 @@ const breakdown: MatchBreakdown = {
   missing_keywords: ["latency", "x".repeat(101)],
   job_roles: [],
   few_skills: false,
+  adjustments: [],
 };
 
 test("sends only skills the resume has as matched, and skips oversized keywords", () => {

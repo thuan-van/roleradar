@@ -36,6 +36,7 @@ const breakdown: MatchBreakdown = {
   missing_keywords: [],
   job_roles: ["backend"],
   few_skills: true,
+  adjustments: [],
 };
 
 const addResume = async (userId: string, fileName = "cv.pdf") =>

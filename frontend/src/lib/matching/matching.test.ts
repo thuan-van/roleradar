@@ -14,7 +14,7 @@ import {
   TOO_SHORT,
   UNAVAILABLE,
 } from "./input";
-import { describeRequirement, matchResultSchema, ROLE_LABELS } from "./report";
+import { ADJUSTMENT_LABELS, describeRequirement, matchResultSchema, ROLE_LABELS } from "./report";
 
 const backend = (path: string) =>
   readFileSync(new URL(`../../../../backend/app/${path}`, import.meta.url), "utf8");
@@ -33,6 +33,12 @@ test("the limits match the backend's", () => {
 test("every backend role has a label", () => {
   const roles = [...backend("matching/roles.py").matchAll(/^ {4}[A-Z_]+ = "(\w+)"$/gm)];
   expect(roles.map((match) => match[1]).sort()).toEqual(Object.keys(ROLE_LABELS).sort());
+});
+
+test("every backend adjustment has a label", () => {
+  const source = backend("matching/score.py").split("class AdjustmentReason")[1].split("@dataclass")[0];
+  const reasons = [...source.matchAll(/^ {4}[A-Z_]+ = "(\w+)"$/gm)].map((match) => match[1]);
+  expect(reasons.sort()).toEqual(Object.keys(ADJUSTMENT_LABELS).sort());
 });
 
 test.each([
@@ -84,6 +90,7 @@ const result = {
   missing_keywords: [],
   job_roles: ["backend"],
   few_skills: true,
+  adjustments: [],
   scoring_version: "1",
 };
 
@@ -95,6 +102,8 @@ test("accepts a valid result and refuses anything unexpected", () => {
     { score: "50" },
     { skills: undefined },
     { job_roles: ["astronaut"] },
+    { adjustments: [{ reason: "bad_font", points: -5 }] },
+    { adjustments: [{ reason: "too_senior", points: 5 }] },
     { matched_skills: [{ any_of: [], preferred: false, matched_by: null }] },
   ]) {
     expect(matchResultSchema.safeParse({ ...result, ...change }).success).toBe(false);
@@ -110,4 +119,9 @@ test.each([
   [["Python", "Java"], "Django", "Python or Java (from Django)"],
 ])("describes %j met by %s", (any_of, matched_by, expected) => {
   expect(describeRequirement({ any_of, matched_by, preferred: false })).toBe(expected);
+});
+
+test("reports from before adjustments existed can still be read", () => {
+  const { adjustments, ...old } = result;
+  expect(matchResultSchema.parse(old)).toEqual({ ...old, adjustments });
 });

@@ -79,7 +79,7 @@ beforeEach(async () => {
 test("a second run puts the demo back as it was, whatever changed", async () => {
   expect(await seed()).toMatchObject({ ok: true, output: expect.stringContaining(EMAIL) });
   const first = await contents();
-  expect(first.jobs).toHaveLength(24);
+  expect(first.jobs).toHaveLength(26);
 
   const { id } = await demoUser();
   const [application] = await listApplications(id);
@@ -99,7 +99,7 @@ test("two runs at once leave one copy", async () => {
   const results = await Promise.all([seed(), seed()]);
   expect(results.map(({ ok }) => ok)).toEqual([true, true]);
   expect(await getDb().$count(users)).toBe(1);
-  expect(await getDb().$count(jobs)).toBe(24);
+  expect(await getDb().$count(jobs)).toBe(26);
 });
 
 test("other people's data isn't touched", async () => {
@@ -170,13 +170,17 @@ test("the account works: login, resume and paused boards", async () => {
 test("the feed has good, bad, unsure, unscored and closed postings", async () => {
   await seed();
   const { id } = await demoUser();
-  const feed = await listJobs(id, parseFilters({ sort: "best" }));
+  const feed = await listJobs(id, parseFilters({ mid: "1", senior: "1", roles: "all" }));
   const found = feed.jobs.map(({ score }) => score);
-  expect(feed.total).toBe(23);
+  expect(feed.total).toBe(25);
+  // What the demo opens on.
+  const first = await listJobs(id, parseFilters({}));
+  expect(first).toMatchObject({ total: 4, hidden: 21 });
+  expect(first.jobs[0].title).toBe("Software Engineer, New Grad");
   expect(found[0]).toBeGreaterThan(85);
   expect(feed.jobs.some(({ score }) => score !== null && score < 35)).toBe(true);
   expect(feed.jobs.some(({ fewSkills }) => fewSkills)).toBe(true);
-  expect(await getDb().$count(schema.jobMatches, eq(schema.jobMatches.userId, id))).toBe(24);
+  expect(await getDb().$count(schema.jobMatches, eq(schema.jobMatches.userId, id))).toBe(26);
   expect((await listJobs(id, parseFilters({ status: "closed" }))).total).toBe(1);
 });
 

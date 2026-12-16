@@ -29,9 +29,13 @@ test("the demo account shows every part of the app", async ({ page }) => {
     await expect(column.getByRole("listitem").first()).toBeVisible();
   }
 
-  await page.goto("/jobs?sort=best");
+  await page.goto("/jobs");
   const postings = page.getByRole("list", { name: "Postings" }).getByRole("listitem");
-  await expect(postings.first()).toContainText(/Match \d+/);
+  await expect(postings.first()).toContainText("Match 94");
+  await expect(postings).toHaveCount(4);
+  await page.goto("/jobs?senior=1&roles=all");
+  await expect(postings.filter({ hasText: "Senior Backend Engineer" })).toContainText("Match 60");
+  await expect(postings.filter({ hasText: "Account Manager" })).toContainText("Match 26");
   await page.goto("/jobs/boards");
   await expect(page.getByRole("button", { name: "Resume Pennywren Pay" })).toBeVisible();
 

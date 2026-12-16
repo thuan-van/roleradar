@@ -116,5 +116,10 @@ test("refuses a reply with an unsafe link", () => {
   expect(boardResultSchema.parse(reply(job.url)).jobs[0].posted_at).toEqual(
     new Date("2023-09-11T19:11:55.474Z"),
   );
+  // Left out by an older FastAPI.
+  expect(boardResultSchema.parse(reply(job.url)).jobs[0]).toMatchObject({
+    seniority: null,
+    is_engineering: null,
+  });
   expect(boardResultSchema.safeParse(reply("javascript:alert(1)")).success).toBe(false);
 });

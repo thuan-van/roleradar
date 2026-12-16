@@ -8,7 +8,14 @@ import { parseFilters } from "@/lib/jobs/filters";
 
 import { saveJobAsApplication } from "./applications";
 import type { BackendFetch } from "./backend-client";
-import { pauseBoard, trackFetchedBoard, trackStoredBoard, untrackBoard } from "./boards";
+import {
+  claimSync,
+  finishSync,
+  pauseBoard,
+  trackFetchedBoard,
+  trackStoredBoard,
+  untrackBoard,
+} from "./boards";
 import { retentionDays, runScheduledSync } from "./cron";
 import { listBacklogs, scoreUser } from "./job-matches";
 import { getJob, listJobs } from "./jobs";
@@ -27,6 +34,8 @@ const job = (id: string, changes: Partial<BoardResult["jobs"][number]> = {}) => 
   description: TEXT,
   url: `https://acme.com/${id}`,
   posted_at: new Date("2026-12-01T00:00:00Z"),
+  seniority: null,
+  is_engineering: null,
   ...changes,
 });
 const result = (...jobs: BoardResult["jobs"]): BoardResult => ({ company: null, jobs, skipped: 0 });
@@ -395,7 +404,9 @@ test("best matches come first, with uncertain and missing scores last", async ()
     ["Engineer vague", 100],
   ]);
   expect(await listJobs(ALICE, parseFilters({ min: "90" }))).toMatchObject({ total: 2 });
-  expect((await feed(ALICE))[0]).toEqual(["Engineer newer", 40]);
+  // The default order.
+  expect((await feed(ALICE))[0]).toEqual(["Engineer high", 90]);
+  expect((await feed(ALICE, { sort: "newest" }))[0]).toEqual(["Engineer newer", 40]);
 });
 
 test("old closed postings are deleted, except saved, recent and open ones", async () => {
@@ -442,4 +453,45 @@ test("a bad retention setting means the default, never less", () => {
   for (const value of [undefined, "", "0", "-1", "1.5", "soon", "9999"]) {
     expect(retentionDays(value)).toBe(30);
   }
+});
+
+test("outdated scores are replaced first, then the postings the feed shows by default", async () => {
+  const limits = { version: "1", max: 1, timeLeft: () => 60_000 };
+  const posted = (day: number) => ({ posted_at: new Date(Date.UTC(2026, 10, day)) });
+  // Scored by the old rules, and the last in line by every other measure.
+  const account = job("account", { ...posted(1), seniority: "senior", is_engineering: false });
+  const boardId = await follow(ALICE, "acme", result(account));
+  await resume(ALICE, "Python 90");
+  expect(await scoreUser(ALICE, send, limits)).toMatchObject({ scored: 1 });
+
+  const reply = result(
+    account,
+    job("sales", { ...posted(9), seniority: "mid", is_engineering: false }),
+    job("senior", { ...posted(8), seniority: "senior", is_engineering: true }),
+    job("intern", { ...posted(3), seniority: "intern", is_engineering: true }),
+    job("grad", { ...posted(4), seniority: "entry", is_engineering: true }),
+  );
+  await makeDue(boardId);
+  const claim = await claimSync(ALICE, boardId);
+  if (!("board" in claim)) throw new Error(claim.problem);
+  await finishSync(claim.board, reply);
+
+  fake.version = "2";
+  fake.batches = [];
+  fake.scores = { "Engineer account": { score: 20 } };
+  await scoreUser(ALICE, send, { ...limits, version: "2", max: 5 });
+  expect(fake.batches.flatMap(({ jobs }) => jobs.map(({ job_title }) => job_title))).toEqual([
+    "Engineer account",
+    "Engineer grad",
+    "Engineer intern",
+    "Engineer senior",
+    "Engineer sales",
+  ]);
+  const scores = await matches();
+  expect(scores).toHaveLength(5);
+  expect(scores.every(({ scoringVersion }) => scoringVersion === "2")).toBe(true);
+  expect((await feed(ALICE, { senior: "1", roles: "all" })).at(-1)).toEqual([
+    "Engineer account",
+    20,
+  ]);
 });
