@@ -7,8 +7,10 @@ import { getDb, schema } from "@/db";
 import {
   clearLoginAttempts,
   refundLoginAttempt,
+  refundUploadAttempt,
   takeLoginAttempt,
   takeSignUpAttempt,
+  takeUploadAttempt,
 } from "./rate-limit";
 
 const { rateLimits } = schema;
@@ -21,6 +23,15 @@ const expireAll = () =>
   getDb()
     .update(rateLimits)
     .set({ expiresAt: sql`now() - interval '1 second'` });
+
+const expire = (prefix: string) =>
+  getDb()
+    .update(rateLimits)
+    .set({ expiresAt: sql`now() - interval '1 second'` })
+    .where(like(rateLimits.key, `${prefix}:%`));
+const upload = async (userId = "ada") => (await takeUploadAttempt(userId)) === "allowed";
+/** In the order of the keys: the day, then the hour. */
+const counts = async () => (await rows()).map(({ count }) => count);
 
 /** Makes attempts one after another. Returns how many were allowed. */
 async function allowed(count: number, attempt: (n: number) => Promise<boolean>) {
@@ -138,4 +149,61 @@ test("no IP or email is stored in a readable form", async () => {
   const keys = (await rows()).map(({ key }) => key);
   expect(keys).toHaveLength(4);
   for (const key of keys) expect(key).toMatch(/^(login-(ip|email|email-ip)|sign-up-ip):[0-9a-f]{64}$/);
+});
+
+test("simultaneous uploads can't get past the limit", async () => {
+  const attempts = await Promise.all(Array.from({ length: 20 }, () => takeUploadAttempt("ada")));
+  expect(attempts.filter((result) => result === "allowed")).toHaveLength(10);
+  expect(attempts.filter((result) => result === "hour")).toHaveLength(10);
+});
+
+test("10 uploads in an hour block one user, and nothing else", async () => {
+  expect(await allowed(10, () => upload())).toBe(10);
+  const before = await rows();
+  expect(await takeUploadAttempt("ada")).toBe("hour");
+  // The daily counter comes first, so this also shows that it was undone.
+  expect(await rows()).toEqual(before);
+
+  expect(await takeUploadAttempt("grace")).toBe("allowed");
+  expect(await takeLoginAttempt(IP, ADA)).toBe(true);
+  expect(await takeSignUpAttempt(IP)).toBe(true);
+});
+
+test("uploads work again after an hour, up to 30 in a day", async () => {
+  for (let hour = 0; hour < 3; hour++) {
+    expect(await allowed(11, () => upload())).toBe(10);
+    // With both limits full, the longer wait is reported.
+    expect(await takeUploadAttempt("ada")).toBe(hour < 2 ? "hour" : "day");
+    await expire("upload-hour");
+  }
+  expect(await takeUploadAttempt("ada")).toBe("day");
+
+  await expire("upload-day");
+  expect(await takeUploadAttempt("ada")).toBe("allowed");
+  expect(await counts()).toEqual([1, 1]);
+});
+
+test("upload windows last a day and an hour, and hide the user", async () => {
+  await upload("ada");
+  const windows = await getDb()
+    .select({
+      key: rateLimits.key,
+      minutes: sql<number>`round(extract(epoch FROM ${rateLimits.expiresAt} - now()) / 60)::int`,
+    })
+    .from(rateLimits)
+    .orderBy(rateLimits.key);
+  expect(windows).toEqual([
+    { key: expect.stringMatching(/^upload-day:[0-9a-f]{64}$/), minutes: 1440 },
+    { key: expect.stringMatching(/^upload-hour:[0-9a-f]{64}$/), minutes: 60 },
+  ]);
+});
+
+test("an upload refund gives back one attempt on both limits, and never more than were used", async () => {
+  await allowed(10, () => upload());
+  await refundUploadAttempt("ada");
+  expect(await counts()).toEqual([9, 9]);
+  expect(await allowed(3, () => upload())).toBe(1);
+
+  for (let n = 0; n < 12; n++) await refundUploadAttempt("ada");
+  expect(await counts()).toEqual([0, 0]);
 });

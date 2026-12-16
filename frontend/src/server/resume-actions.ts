@@ -10,10 +10,13 @@ import {
   MAX_RESUMES,
   MAX_UPLOAD_BYTES,
   TOO_LARGE,
+  TOO_MANY_UPLOADS_DAY,
+  TOO_MANY_UPLOADS_HOUR,
   UNAVAILABLE,
 } from "@/lib/resumes/upload";
 import { backendFetch, wakeBackend } from "@/server/backend-client";
 import { requireUser } from "@/server/current-user";
+import { refundUploadAttempt, takeUploadAttempt } from "@/server/rate-limit";
 import { activateResume, countResumes, createResume, deleteResume } from "@/server/resumes";
 
 /*
@@ -39,7 +42,6 @@ function logFailure(action: string, error: unknown) {
 }
 
 async function extractText(file: File): Promise<{ text: string } | { error: string }> {
-  if (!(await wakeBackend())) return { error: UNAVAILABLE };
   try {
     const res = await backendFetch("/api/v1/resumes/extract", {
       method: "POST",
@@ -66,6 +68,16 @@ export async function uploadResumeAction(formData: FormData): Promise<ResumeActi
   try {
     // createResume() enforces the limit. This only avoids parsing a file that can't be saved.
     if ((await countResumes(user.id)) >= MAX_RESUMES) return { error: LIMIT_REACHED };
+
+    // Before anything reaches FastAPI, so a refused upload costs it nothing.
+    const attempt = await takeUploadAttempt(user.id);
+    if (attempt !== "allowed") {
+      return { error: attempt === "day" ? TOO_MANY_UPLOADS_DAY : TOO_MANY_UPLOADS_HOUR };
+    }
+    if (!(await wakeBackend())) {
+      await refundUploadAttempt(user.id);
+      return { error: UNAVAILABLE };
+    }
 
     const extracted = await extractText(file);
     if ("error" in extracted) return extracted;

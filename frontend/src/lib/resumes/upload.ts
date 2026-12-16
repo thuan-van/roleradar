@@ -6,6 +6,10 @@ const MAX_FILE_NAME_LENGTH = 255;
 
 export const TOO_LARGE = "That file is larger than 4 MB.";
 export const UNAVAILABLE = "Resume processing is unavailable. Please try again.";
+// Always the longest possible wait. The windows are in src/server/rate-limit.ts.
+export const TOO_MANY_UPLOADS_HOUR = "Too many uploads. Wait an hour and try again.";
+export const TOO_MANY_UPLOADS_DAY =
+  "You've reached the daily upload limit. Wait a day and try again.";
 
 /** Codes returned by FastAPI (ExtractionErrorCode in backend/app/resumes/extract.py). */
 const MESSAGES = new Map([

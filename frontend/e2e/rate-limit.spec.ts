@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 
 import { E2E_DATABASE_URL } from "./env";
-import { formError, signUp, submit } from "./helpers";
+import { formError, printPdf, signUp, submit, upload } from "./helpers";
 import { randomIp, test } from "./test";
 
 const TOO_MANY_LOGINS = "Too many login attempts. Wait 15 minutes and try again.";
@@ -94,4 +94,45 @@ test("sign-ups from one address are limited", async ({ page }) => {
     "Too many sign-ups from your network. Wait an hour and try again.",
   );
   expect(await sql`SELECT id FROM users WHERE email = 'one-too-many@example.com'`).toHaveLength(0);
+});
+
+test("uploads are limited per user, by the hour and by the day", async ({ page, browser }) => {
+  const pdf = await printPdf(browser, "<p>Python</p>");
+  const resumes = page.getByRole("list", { name: "Your resumes" }).getByRole("listitem");
+  await signUp(page, "uploader@example.com");
+  await page.goto("/resumes");
+
+  // Files that FastAPI rejects count too.
+  for (let n = 0; n < 10; n++) {
+    const answered = page.waitForResponse((res) => res.request().method() === "POST");
+    await upload(page, "notes.pdf", Buffer.from("just text"));
+    await answered;
+    await expect(page.getByRole("button", { name: "Upload" })).toBeEnabled();
+    await expect(formError(page)).toHaveText("That file isn't a PDF.");
+  }
+  await upload(page, "cv.pdf", pdf);
+  await expect(formError(page)).toHaveText("Too many uploads. Wait an hour and try again.");
+  await expect(page.getByText("No resumes yet")).toBeVisible();
+
+  // Someone else on the same network isn't affected.
+  const other = await (await browser.newContext()).newPage();
+  await signUp(other, "other-uploader@example.com");
+  await other.goto("/resumes");
+  await upload(other, "cv.pdf", pdf);
+  await expect(other.getByRole("status")).toHaveText("Resume uploaded");
+  await other.context().close();
+
+  // An hour later, the file is still chosen and can be sent again.
+  await sql`UPDATE rate_limits SET expires_at = now() - interval '1 second' WHERE key LIKE 'upload-hour:%'`;
+  await page.getByRole("button", { name: "Upload" }).click();
+  await expect(page.getByRole("status")).toHaveText("Resume uploaded");
+  await expect(resumes).toHaveCount(1);
+
+  await sql`UPDATE rate_limits SET count = 30 WHERE key LIKE 'upload-day:%'`;
+  await upload(page, "second.pdf", pdf);
+  await expect(formError(page)).toHaveText(
+    "You've reached the daily upload limit. Wait a day and try again.",
+  );
+  await page.reload();
+  await expect(resumes).toHaveCount(1);
 });

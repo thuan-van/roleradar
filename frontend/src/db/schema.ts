@@ -424,8 +424,9 @@ export const cronLocks = pgTable("cron_locks", {
 });
 
 /**
- * Counts login and sign-up attempts. One row per counter, reused once it expires. The key is
- * hashed, because it stands for an IP address or an email. See DECISIONS.md, ADR-013.
+ * Counts login, sign-up and resume upload attempts. One row per counter, reused once it expires.
+ * The key is hashed, because it stands for an IP address, an email or a user. See DECISIONS.md,
+ * ADR-013 and ADR-014.
  */
 export const rateLimits = pgTable(
   "rate_limits",
