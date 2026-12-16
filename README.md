@@ -3,10 +3,10 @@
 A job application tracker and resume matcher for new-grad software engineers.
 
 - **Track** every application through a pipeline: Saved → Applied → OA → Interview → Offer / Rejected.
-- **Match** your resume against a job description and get a 0–100 score and the reasons for it: skills you match, skills you're missing, keywords and role fit. Then get AI suggestions for rewording bullets you already have.
-- **Discover** roles from the public Greenhouse and Lever job boards of companies you follow, then save or score one in a click.
+- **Match** your resume against a job description and get a 0–100 score and the reasons for it: skills you match, skills you're missing, keywords, role fit and seniority. Then get AI suggestions for rewording bullets you already have.
+- **Discover** roles from the public Greenhouse and Lever job boards of companies you follow, ranked by how well they match you, with early-career engineering roles first. Apply on the company's site, save or score one in a click.
 
-> **Status:** early development. Steps 1–13 are done: the repo scaffold, CI, the PostgreSQL schema (Drizzle), live health checks, authentication (email/password, optional GitHub), the application pipeline dashboard, resume upload with text extraction, resume matching, AI bullet suggestions, job board syncing, scheduled syncing with a ranked feed, everything needed to [deploy it for free](#deployment), [rate limits](#rate-limits) on sign-up, login and resume uploads, and [demo data](#try-it-with-demo-data). It hasn't been deployed yet.
+> **Status:** early development. Steps 1–14 are done: the repo scaffold, CI, the PostgreSQL schema (Drizzle), live health checks, authentication (email/password, optional GitHub), the application pipeline dashboard, resume upload with text extraction, resume matching, AI bullet suggestions, job board syncing, scheduled syncing with a ranked feed, everything needed to [deploy it for free](#deployment), [rate limits](#rate-limits) on sign-up, login and resume uploads, [demo data](#try-it-with-demo-data), and a feed that [knows seniority and role type](#how-matching-works). It hasn't been deployed yet.
 
 ## Architecture
 
@@ -53,7 +53,7 @@ roleradar/
 │   │   ├── db.py             # SQLAlchemy engine + database health check (no migrations)
 │   │   ├── security.py       # verifies the identity token from Next.js
 │   │   ├── resumes/          # PDF text extraction, run in a separate process
-│   │   ├── matching/         # skill list, skill extraction, scoring (no LLM)
+│   │   ├── matching/         # skill list, skill extraction, seniority, scoring (no LLM)
 │   │   ├── boards/           # downloads Greenhouse and Lever boards, cleans postings
 │   │   ├── suggestions/      # Claude call, prompt, and the checks on every suggestion
 │   │   └── api/              # GET /health, GET /livez and, under /api/v1: GET /me, POST /resumes/extract,
@@ -88,9 +88,9 @@ pnpm dev        # http://localhost:3000/login
 |---|---|
 | `demo@roleradar.example` | `roleradar-demo` |
 
-A good tour: the **dashboard**, with applications at every stage, then **Jobs** sorted by best matches, then **Match**, where the "Software Engineer, New Grad" report has suggestions.
+A good tour: the **dashboard**, with applications at every stage, then **Jobs**, which opens on the 4 early-career engineering roles and has toggles for the rest, then **Match**, where the "Software Engineer, New Grad" report has suggestions.
 
-- **It's all made up:** the person, the 4 companies and the 24 postings. The scores are real, worked out by the app's own scorer. Seeding calls no outside service and costs nothing.
+- **It's all made up:** the person, the 4 companies and the 26 postings, so **Apply on Company Site** leads nowhere. The scores are real, worked out by the app's own scorer. Seeding calls no outside service and costs nothing.
 - **Running it again resets the demo.** That deletes whatever you changed in the demo account. Other accounts aren't touched.
 - **The demo boards are paused,** because the companies don't exist. To try syncing, follow a real one.
 - **Only for your own machine by default.** A database anywhere else is refused unless you name its host: `pnpm db:seed --allow-remote=<host name>`. The demo account then gets a random password, shown once.
@@ -228,7 +228,20 @@ Paste a job description at `/match` to score your active resume. The same text a
 | Keywords | 20 | Other words the description uses more than once |
 | Role | 10 | Whether your resume fits the kind of role, such as backend or mobile |
 
-If a part can't be judged, its points are shared among the others. The skill list, with aliases such as Postgres for PostgreSQL, is in [`backend/app/matching/skills.py`](backend/app/matching/skills.py). When a change there or in the scoring rules affects scores, bump `SCORING_VERSION` in `score.py` and update the [demo scores](#try-it-with-demo-data).
+If a part can't be judged, its points are shared among the others.
+
+The job's title then decides whether the total is reduced:
+
+| Posting | Effect on the total |
+|---|---|
+| Not an engineering role, such as Technical Account Manager, Sales Engineer or Solutions Architect | No role points, then × 0.5 |
+| Senior, staff or above, or a manager, when your resume looks early-career | × 0.6 |
+
+- **Level:** intern, entry (new grad, junior, associate, Engineer I), mid, or senior (senior, staff, lead, principal, manager). If the title doesn't say, the required years do: 0–1 is entry, 2–4 is mid and 5 or more is senior. With neither, it's mid.
+- **Early-career resume:** it shows an expected graduation, an internship or a recent degree, and neither 3 or more years of experience nor a senior title. If it isn't clear, nothing is taken off for seniority.
+- A pasted description without a title is never reduced. The report lists every reduction.
+
+The rules are in [`seniority.py`](backend/app/matching/seniority.py). The skill list, with aliases such as Postgres for PostgreSQL, is in [`backend/app/matching/skills.py`](backend/app/matching/skills.py). When a change to either, or to the scoring rules, affects scores, bump `SCORING_VERSION` in `score.py` and update the [demo scores](#try-it-with-demo-data).
 
 ### AI bullet suggestions (optional)
 
@@ -249,7 +262,7 @@ The checks are in [`backend/app/suggestions/grounding.py`](backend/app/suggestio
 
 ### Job boards
 
-Follow companies at `/jobs/boards`: pick one of 15 popular ones, or paste a careers link such as `https://jobs.lever.co/company`. Their postings appear at `/jobs`, where you can search, filter, save one to your applications or score your resume against it. No API key is needed.
+Follow companies at `/jobs/boards`: pick one of 15 popular ones, or paste a Greenhouse or Lever board URL such as `https://boards.greenhouse.io/stripe` or `https://jobs.lever.co/palantir`, or just its slug (`stripe`). A company's own careers page and Workday, Ashby or LinkedIn links don't work. Postings appear at `/jobs`, where you can search, filter, apply on the company's site, save one to your applications or score your resume against it. No API key is needed.
 
 - **Syncing** happens on a schedule if you set it up (below), or when you click Sync. A board can be synced every 15 minutes, whoever asks. Postings that have left the board are marked closed, not deleted. A failed sync changes no postings.
 - **Postings are shared, what you do with them is private.** Each board is stored once, and you see only the boards you follow. When a board's last follower removes it, its postings are deleted, except any saved to an application.
@@ -260,7 +273,9 @@ The popular companies are listed in [`presets.ts`](frontend/src/lib/boards/prese
 
 ### Scheduled syncing and the ranked feed
 
-Open postings are scored against your active resume by the same rules as a match report, never by an LLM. At `/jobs`, sort by **Best matches** or set a minimum score. **Score new postings** scores up to 100 at once without waiting for the schedule. Postings that name only one or two skills are marked "limited info" and listed after the others, and postings that name none get no score.
+Open postings are scored against your active resume by the same rules as a match report, never by an LLM. `/jobs` lists the highest match first. It opens on engineering roles for interns, new grads and entry level, with one-click toggles for **Mid-level**, **Senior / Staff+**, **Non-engineering** and **Remote only**. It says how many postings the first three hide. Postings stored before levels existed are always shown, until their board's next sync works out their level.
+
+**Score new and outdated postings** scores up to 100 at once without waiting for the schedule. Scores from older rules are replaced first, then early-career engineering postings are scored, then the rest. Postings that name only one or two skills are marked "limited info" and listed after the others, and postings that name none get no score.
 
 [`sync-boards.yml`](.github/workflows/sync-boards.yml) runs every 6 hours. It calls `POST /api/internal/cron/sync-boards` until nothing is left, up to 10 times. Each call:
 
@@ -465,3 +480,4 @@ After the first few scheduled runs, look at how long each call takes in the work
 11. ✅ Rate limits on sign-up and login
 12. ✅ Rate limits on resume uploads
 13. ✅ Demo data: `pnpm db:seed`
+14. ✅ Seniority and role type in scoring, a feed for early-career engineers, and apply links

@@ -541,3 +541,37 @@ A new database is empty. Seeing the ranked feed, a match report and a full pipel
 ### Revisit when
 - **New users are confused by an empty dashboard:** add a "Load sample data" button, with a way to remove it.
 - **A public demo login is wanted:** make the account read-only first, with suggestions off.
+
+---
+
+## ADR-016: Seniority and role type: rules on the title, lower scores, and an early-career feed
+
+**Date:** 2026-12-16 · **Status:** Accepted · **Changes:** ignoring seniority (ADR-008), newest-first listing and scoring (ADR-011)
+
+### Context
+Using the app with a real resume and 10 live boards gave a poor feed. Technical Account Manager, Solutions Architect and Staff Engineer postings ranked near the top. A title that named no role had its role points shared out, or earned them from words in the description. Seniority wasn't considered at all. Of 4,193 open postings, about 100 had a score, because the newest were scored first. There was also no clear way to go and apply.
+
+### Decisions
+1. **Rules on the title decide whether a job is engineering and what level it's for.** They are checked against real titles in the tests. If the title names no level, the required years do: 0–1 is entry, 2–4 is mid, 5 or more is senior. With neither, it's mid.
+2. **A job that isn't engineering gets no role points, and its total is halved.** Losing only the role points would still leave a good skill match at 90.
+3. **Senior postings are multiplied by 0.6 for early-career resumes.** "Senior" covers staff, lead, principal and managers. The most such a posting can reach is 60, below the green badge at 70. We multiply instead of subtracting, so good matches still rank above bad ones.
+4. **A resume is early-career only if it shows it**, by an expected graduation, an internship or a recent degree, with no sign of 3 or more years of experience. In doubt, nothing is taken off. "Recent" is judged by the latest year in the resume, not today's date, so the same text always gets the same score.
+5. **Every reduction is stored in the report and shown**, so a score can still be explained. Text pasted without a title is never reduced.
+6. **The level and role type are stored with the posting**, not with the match. The filters then work before anything is scored and without a resume. FastAPI works them out when a board is fetched, so each sync also applies any change to the rules.
+7. **The feed opens on early-career engineering roles, highest match first.** On the boards above, that's 131 of 4,193 postings. The page says how many are hidden and has a link to show them. A posting that isn't classified yet is always shown.
+8. **Outdated scores are replaced first, whatever the posting.** They still rank in the feed, so a wrong one would otherwise stay on top. Then come the postings the feed shows by default, then other engineering jobs, then the rest.
+9. **"Apply on Company Site" opens the stored link in a new tab and changes nothing in the app.** Opening a posting isn't the same as applying. Closed postings don't have the button.
+
+### Tradeoffs we accept
+- Some titles are misjudged. "Integration Reliability Engineer" counts as customer work, and a data analyst as an engineer.
+- About half of the mid-level engineering postings say nothing about level. Some may suit new grads, and are one click away.
+- "3 years of experience" beside a single skill makes a student's resume look experienced, so senior postings aren't marked down.
+- The rules know only English.
+- The two multipliers are judgment, not measured.
+- After the scoring version changes, old scores show until they're replaced. The button does 100 at a time.
+- The role type and level of a posting on a paused board stay as they were until it's synced again.
+
+### Revisit when
+- **There is outcome data**, such as which applications got interviews: set the multipliers from it.
+- **Experienced people use the app:** let users choose their own level and default filters.
+- **Wrong titles are reported often:** use the department as well, which boards already provide.
