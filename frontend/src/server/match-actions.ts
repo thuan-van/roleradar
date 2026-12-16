@@ -15,7 +15,6 @@ import { matchResultSchema } from "@/lib/matching/report";
 import { getApplication } from "@/server/applications";
 import { backendFetch, wakeBackend } from "@/server/backend-client";
 import { requireUser } from "@/server/current-user";
-import { getScoringVersion, listBacklogs, scoreUser } from "@/server/job-matches";
 import { getJob } from "@/server/jobs";
 import { countMatchReports, createMatchReport, deleteMatchReport } from "@/server/match-reports";
 import { getActiveResume } from "@/server/resumes";
@@ -36,9 +35,6 @@ const PROBLEMS = {
   no_application: "That application no longer exists.",
 };
 
-// What one click on "Score new postings" may do. Scheduled runs score the rest.
-const MAX_FEED_SCORES = 100;
-const FEED_SCORING_MS = 30_000;
 /** Scoring takes well under a second on a laptop, but Render's free plan has little CPU. */
 const SCORING_TIMEOUT_MS = 15_000;
 
@@ -158,37 +154,6 @@ export async function scoreJobAction(
   revalidatePath("/match");
   if (applicationId) revalidatePath(`/applications/${applicationId}`);
   return result;
-}
-
-/** Scores the user's unscored postings for the feed. Saves no reports, and costs nothing. */
-export async function scoreFeedAction(): Promise<{ message?: string; error?: string }> {
-  const user = await requireUser();
-  let scored: number;
-  let left: number;
-  try {
-    if (!(await getActiveResume(user.id))) return { error: PROBLEMS.no_active_resume };
-    if (!(await wakeBackend())) return { error: UNAVAILABLE };
-    const end = performance.now() + FEED_SCORING_MS;
-    const timeLeft = () => Math.max(1, Math.floor(end - performance.now()));
-    const version = await getScoringVersion(backendFetch, 5_000);
-    if (!version) return { error: UNAVAILABLE };
-    const result = await scoreUser(user.id, backendFetch, {
-      version,
-      max: MAX_FEED_SCORES,
-      timeLeft,
-    });
-    if (result.failed > 0 && result.scored === 0) return { error: UNAVAILABLE };
-    scored = result.scored;
-    left = (await listBacklogs(version, user.id))[0]?.total ?? 0;
-  } catch (error) {
-    logFailure("Scoring the feed", error);
-    return { error: UNEXPECTED };
-  }
-  revalidatePath("/jobs", "layout");
-  if (left > 0) return { message: `Checked ${scored} postings, ${left} left.` };
-  return {
-    message: scored === 0 ? "Every open posting has been checked." : `Checked ${scored} postings.`,
-  };
 }
 
 export async function deleteMatchReportAction(id: string): Promise<{ error?: string }> {

@@ -10,6 +10,7 @@ import {
 } from "@/server/board-actions";
 
 import { LocalTime } from "../../local-time";
+import { useScoring } from "../../scoring";
 import { WakingNote } from "../../waking-note";
 
 const BUTTON = "text-sm text-neutral-600 underline hover:text-neutral-900 disabled:opacity-50";
@@ -23,6 +24,7 @@ export function BoardActions({
   company: string;
   isPaused: boolean;
 }) {
+  const { start } = useScoring();
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<BoardActionResult>({});
 
@@ -30,7 +32,9 @@ export function BoardActions({
     setResult({});
     startTransition(async () => {
       try {
-        setResult(await action());
+        const done = await action();
+        setResult(done);
+        if (done.status === "synced") start("early");
       } catch {
         // The request itself failed, for example because the browser is offline.
         setResult({ error: "The request didn't go through. Please try again." });

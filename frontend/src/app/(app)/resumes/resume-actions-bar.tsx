@@ -8,6 +8,8 @@ import {
   type ResumeActionResult,
 } from "@/server/resume-actions";
 
+import { useScoring } from "../scoring";
+
 /** Shows which resume is active, with controls to activate or delete this one. */
 export function ResumeActionsBar({
   id,
@@ -18,13 +20,15 @@ export function ResumeActionsBar({
   fileName: string;
   isActive: boolean;
 }) {
+  const { start } = useScoring();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string>();
 
-  function run(action: (id: string) => Promise<ResumeActionResult>) {
+  function run(action: (id: string) => Promise<ResumeActionResult>, onDone?: () => void) {
     startTransition(async () => {
       const result = await action(id);
       setError(result?.error);
+      if (!result?.error) onDone?.();
     });
   }
 
@@ -44,7 +48,7 @@ export function ResumeActionsBar({
           <button
             type="button"
             disabled={pending}
-            onClick={() => run(activateResumeAction)}
+            onClick={() => run(activateResumeAction, () => start("early"))}
             aria-label={`Make ${fileName} active`}
             className="text-neutral-700 hover:underline disabled:opacity-60"
           >

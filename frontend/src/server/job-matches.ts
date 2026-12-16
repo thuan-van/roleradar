@@ -66,10 +66,21 @@ const upToDate = (version: string) =>
     eq(jobMatches.scoringVersion, version),
   );
 
+/** Which postings to score: early-career engineering ones, or all of them. */
+export type ScoreScope = "early" | "all";
+
+/** As the feed does, a posting that isn't classified yet counts as suitable. */
+const inScope = (scope: ScoreScope) =>
+  scope === "all"
+    ? undefined
+    : sql`${jobs.isEngineering} IS NOT FALSE
+        AND (${jobs.seniority} IS NULL OR ${jobs.seniority} IN ('intern', 'entry'))`;
+
 /** How many open postings still need a score, per user, fewest first. No resume, no entry. */
 export async function listBacklogs(
   version: string,
   userId?: string,
+  scope: ScoreScope = "all",
 ): Promise<{ userId: string; total: number }[]> {
   return getDb()
     .select({ userId: resumes.userId, total: count() })
@@ -81,6 +92,7 @@ export async function listBacklogs(
       and(
         resumes.isActive,
         isNull(jobMatches.id),
+        inScope(scope),
         userId === undefined ? undefined : eq(resumes.userId, userId),
       ),
     )
@@ -88,7 +100,7 @@ export async function listBacklogs(
     .orderBy(asc(count()), resumes.userId);
 }
 
-type Batch = { version: string; limit: number; timeoutMs: number };
+type Batch = { version: string; limit: number; timeoutMs: number; scope?: ScoreScope };
 
 /**
  * What to score first, as only some postings are scored at a time. Outdated scores come first: they
@@ -108,7 +120,7 @@ const URGENCY = [
 async function scoreBatch(
   userId: string,
   send: BackendFetch,
-  { version, limit, timeoutMs }: Batch,
+  { version, limit, timeoutMs, scope = "all" }: Batch,
 ): Promise<number> {
   const resume = await getActiveResume(userId);
   if (!resume) return 0;
@@ -134,7 +146,7 @@ async function scoreBatch(
         eq(outdated.jobId, jobs.id),
       ),
     )
-    .where(and(isNull(jobs.closedAt), isNull(jobMatches.id)))
+    .where(and(isNull(jobs.closedAt), isNull(jobMatches.id), inScope(scope)))
     .orderBy(...URGENCY)
     .limit(limit);
   if (postings.length === 0) return 0;
@@ -235,7 +247,12 @@ async function saveMatches(
   });
 }
 
-export type ScoreLimits = { version: string; max: number; timeLeft: () => number };
+export type ScoreLimits = {
+  version: string;
+  max: number;
+  timeLeft: () => number;
+  scope?: ScoreScope;
+};
 
 /**
  * Scores postings for these users, taking turns so a large backlog can't hold up the others. A
@@ -244,7 +261,7 @@ export type ScoreLimits = { version: string; max: number; timeLeft: () => number
 async function scoreInTurns(
   userIds: string[],
   send: BackendFetch,
-  { version, max, timeLeft }: ScoreLimits,
+  { version, max, timeLeft, scope }: ScoreLimits,
 ): Promise<{ scored: number; failed: number }> {
   let queue = userIds;
   let scored = 0;
@@ -255,7 +272,8 @@ async function scoreInTurns(
       if (scored >= max || timeLeft() < MIN_BATCH_MS) return { scored, failed };
       const limit = Math.min(BATCH_SIZE, max - scored);
       try {
-        const saved = await scoreBatch(userId, send, { version, limit, timeoutMs: timeLeft() });
+        const batch = { version, limit, timeoutMs: timeLeft(), scope };
+        const saved = await scoreBatch(userId, send, batch);
         scored += saved;
         if (saved === limit) again.push(userId);
       } catch (error) {

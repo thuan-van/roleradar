@@ -5,9 +5,11 @@ import { type FormEvent, useState, useTransition } from "react";
 import { MAX_UPLOAD_BYTES, TOO_LARGE } from "@/lib/resumes/upload";
 import { uploadResumeAction } from "@/server/resume-actions";
 
+import { useScoring } from "../scoring";
 import { WakingNote } from "../waking-note";
 
 export function UploadForm() {
+  const { start } = useScoring();
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<{ error?: string; uploaded?: boolean }>({});
 
@@ -26,7 +28,10 @@ export function UploadForm() {
       try {
         const { error } = await uploadResumeAction(formData);
         setResult(error ? { error } : { uploaded: true });
-        if (!error) form.reset();
+        if (error) return;
+        form.reset();
+        // The first resume becomes the active one. For any other, nothing needs a score.
+        start("early");
       } catch {
         // The request itself failed: offline, or refused before reaching the action.
         setResult({ error: "The upload didn't go through. Please try again." });

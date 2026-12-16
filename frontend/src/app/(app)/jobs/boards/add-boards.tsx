@@ -5,6 +5,7 @@ import { type FormEvent, useState, useTransition } from "react";
 import { type BoardRef, SOURCE_LABELS } from "@/lib/boards/input";
 import { addBoardAction, type BoardActionResult } from "@/server/board-actions";
 
+import { useScoring } from "../../scoring";
 import { WakingNote } from "../../waking-note";
 
 type Preset = BoardRef & { company: string; isFollowed: boolean };
@@ -15,6 +16,7 @@ const LABEL = "block text-sm font-medium text-neutral-700";
 
 /** One at a time: every button waits for the board being added, as the server would insist. */
 export function AddBoards({ presets }: { presets: Preset[] }) {
+  const { start } = useScoring();
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<BoardActionResult>({});
 
@@ -24,7 +26,9 @@ export function AddBoards({ presets }: { presets: Preset[] }) {
       try {
         const added = await addBoardAction({ board, source });
         setResult(added);
-        if (!added.error) onAdded?.();
+        if (added.error) return;
+        onAdded?.();
+        start("early");
       } catch {
         // The request itself failed, for example because the browser is offline.
         setResult({ error: "The request didn't go through. Please try again." });

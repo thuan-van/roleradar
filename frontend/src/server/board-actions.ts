@@ -22,7 +22,13 @@ import { logFailure } from "@/server/log-failure";
  * therefore takes the user from the session and validates everything else.
  */
 
-export type BoardActionResult = { error?: string; message?: string; retryAt?: string };
+export type BoardActionResult = {
+  error?: string;
+  message?: string;
+  retryAt?: string;
+  /** After a sync: what came of it. "unavailable" means FastAPI is down, so others would fail. */
+  status?: "synced" | "recent" | "failed" | "unavailable";
+};
 
 const UNEXPECTED = "Something went wrong. Please try again.";
 const NOT_FOUND = "You no longer follow this board.";
@@ -36,18 +42,28 @@ const idSchema = z.uuid();
 
 async function sync(userId: string, boardId: string): Promise<BoardActionResult> {
   // Before claiming: a claimed board can't be synced again for a minute.
-  if (!(await wakeBackend())) return { error: boardErrorMessage(null) };
+  if (!(await wakeBackend())) return { status: "unavailable", error: boardErrorMessage(null) };
   const claim = await claimSync(userId, boardId);
   if ("problem" in claim) {
     if (claim.problem === "too_soon") {
-      return { error: "This board was synced recently.", retryAt: claim.retryAt.toISOString() };
+      return {
+        status: "recent",
+        error: "This board was synced recently.",
+        retryAt: claim.retryAt.toISOString(),
+      };
     }
-    return { error: claim.problem === "paused" ? "Resume this board to sync it." : NOT_FOUND };
+    const paused = claim.problem === "paused";
+    return { status: "failed", error: paused ? "Resume this board to sync it." : NOT_FOUND };
   }
   const result = await syncClaimedBoard(claim.board, backendFetch);
-  if ("failure" in result) return { error: boardErrorMessage(result.failure.code) };
-  if (!result.saved) return { error: NOT_FOUND };
-  return { message: `Synced ${claim.board.company}: ${result.openJobs} open postings.` };
+  if ("failure" in result) {
+    return { status: "failed", error: boardErrorMessage(result.failure.code) };
+  }
+  if (!result.saved) return { status: "failed", error: NOT_FOUND };
+  return {
+    status: "synced",
+    message: `Synced ${claim.board.company}: ${result.openJobs} open postings.`,
+  };
 }
 
 /** Follows a board, given its name or careers URL. Nothing is saved unless it can be fetched. */
@@ -85,14 +101,14 @@ export async function addBoardAction(input: {
 export async function syncBoardAction(id: string): Promise<BoardActionResult> {
   const user = await requireUser();
   const parsed = idSchema.safeParse(id);
-  if (!parsed.success) return { error: NOT_FOUND };
+  if (!parsed.success) return { status: "failed", error: NOT_FOUND };
 
   let result: BoardActionResult;
   try {
     result = await sync(user.id, parsed.data);
   } catch (error) {
     logFailure("Syncing a board", error);
-    return { error: UNEXPECTED };
+    return { status: "failed", error: UNEXPECTED };
   }
   revalidatePath("/jobs", "layout");
   return result;
