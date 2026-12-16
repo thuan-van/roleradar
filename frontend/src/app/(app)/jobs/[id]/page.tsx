@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 
@@ -9,6 +8,7 @@ import { getJob } from "@/server/jobs";
 
 import { LocalTime } from "../../local-time";
 import { JobActions } from "../job-actions";
+import { BackToList } from "../return-to-list";
 import { LanguageBadge, LevelBadge, ScoreBadge } from "../score-badge";
 
 export const metadata: Metadata = { title: "Posting · RoleRadar" };
@@ -25,9 +25,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
 
   return (
     <main className="mx-auto max-w-2xl px-6 py-10">
-      <Link href="/jobs" className="text-sm text-neutral-600 hover:text-neutral-900">
-        ← All jobs
-      </Link>
+      <BackToList />
       <h1 className="mt-2 text-2xl font-semibold tracking-tight break-words text-neutral-900">
         {job.title}
       </h1>

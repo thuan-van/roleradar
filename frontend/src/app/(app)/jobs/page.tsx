@@ -11,6 +11,7 @@ import { countResumes } from "@/server/resumes";
 import { LocalTime } from "../local-time";
 import { JobActions } from "./job-actions";
 import { Pagination } from "./pagination";
+import { RememberPlace } from "./return-to-list";
 import { LanguageBadge, LevelBadge, ScoreBadge } from "./score-badge";
 import { ScorePostings } from "./score-postings";
 
@@ -280,14 +281,16 @@ export default async function JobsPage({
           {jobs.length === 0 ? (
             <p className={EMPTY}>No postings match.</p>
           ) : (
-            <ul
-              aria-label="Postings"
-              className="mt-6 divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-white px-6 shadow-sm"
-            >
-              {jobs.map((job) => (
-                <JobRow key={job.id} job={job} />
-              ))}
-            </ul>
+            <RememberPlace url={jobsUrl(filters)}>
+              <ul
+                aria-label="Postings"
+                className="mt-6 divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-white px-6 shadow-sm"
+              >
+                {jobs.map((job) => (
+                  <JobRow key={job.id} job={job} />
+                ))}
+              </ul>
+            </RememberPlace>
           )}
 
           <Pagination filters={filters} pages={pages} />
