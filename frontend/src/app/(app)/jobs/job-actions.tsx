@@ -107,7 +107,7 @@ export function JobActions({
             rel="noopener noreferrer"
             onClick={() => setVisited(true)}
             aria-label={`Apply on Company Site: ${title} (opens in a new tab)`}
-            className="rounded-lg bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-neutral-700"
+            className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-dark"
           >
             Apply <span aria-hidden>↗</span>
           </a>

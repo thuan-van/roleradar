@@ -5,7 +5,7 @@ import { useActionState } from "react";
 import type { AuthFormState } from "@/server/auth-actions";
 
 const INPUT =
-  "mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-neutral-900 outline-none focus:border-neutral-900";
+  "mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-neutral-900 outline-none focus:border-accent";
 
 export function AuthForm({
   action,
@@ -54,7 +54,7 @@ export function AuthForm({
       <button
         type="submit"
         disabled={pending}
-        className="w-full rounded-lg bg-neutral-900 px-4 py-2 font-medium text-white hover:bg-neutral-700 disabled:opacity-60"
+        className="w-full rounded-lg bg-accent px-4 py-2 font-medium text-white hover:bg-accent-dark disabled:opacity-60"
       >
         {pending ? "Please wait…" : submitLabel}
       </button>

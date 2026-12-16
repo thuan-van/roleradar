@@ -18,6 +18,8 @@ import { GenerateButton } from "./generate-button";
 async function Controls({ reportId, hasSaved }: { reportId: string; hasSaved: boolean }) {
   const enabled = await suggestionsEnabled();
   if (enabled) return <GenerateButton reportId={reportId} hasSaved={hasSaved} />;
+  // Saying they aren't available, right under some, would be confusing.
+  if (hasSaved) return null;
   return (
     <p className="mt-4 text-sm text-neutral-500">{enabled === false ? OFF : UNAVAILABLE}</p>
   );

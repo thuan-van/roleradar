@@ -7,7 +7,7 @@ import {
 } from "@/lib/matching/report";
 
 const CARD = "mt-6 rounded-xl border border-neutral-200 bg-white p-6 shadow-sm";
-const format = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
+const format = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 
 function Part({
   name,
@@ -32,7 +32,7 @@ function Part({
       {judged && (
         <div aria-hidden className="mt-1 h-2 rounded-full bg-neutral-100">
           <div
-            className="h-2 rounded-full bg-neutral-900"
+            className="h-2 rounded-full bg-accent"
             style={{ width: `${(100 * part.points) / part.weight}%` }}
           />
         </div>
@@ -41,23 +41,21 @@ function Part({
   );
 }
 
+/** Nothing if there are none, so an empty group takes no room. */
 function Chips({ label, items, tone }: { label: string; items: string[]; tone: string }) {
+  if (items.length === 0) return null;
   return (
     <div className="mt-4">
       <h3 className="text-sm font-medium text-neutral-700">
         {label} ({items.length})
       </h3>
-      {items.length === 0 ? (
-        <p className="mt-1 text-sm text-neutral-500">None</p>
-      ) : (
-        <ul aria-label={label} className="mt-2 flex flex-wrap gap-2">
-          {items.map((item) => (
-            <li key={item} className={`rounded-full px-2.5 py-0.5 text-sm ring-1 ${tone}`}>
-              {item}
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul aria-label={label} className="mt-2 flex flex-wrap gap-2">
+        {items.map((item) => (
+          <li key={item} className={`rounded-full px-2.5 py-0.5 text-sm ring-1 ${tone}`}>
+            {item}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -81,15 +79,18 @@ export function Breakdown({ breakdown }: { breakdown: MatchBreakdown }) {
         <ul className="space-y-4">
           <Part name="Skills" part={skills} notJudged="Not judged" />
           <Part name="Keywords" part={keywords} notJudged="Not judged: too few recurring terms" />
-          <Part
-            name={
-              job_roles.length > 0
-                ? `Role: ${job_roles.map((item) => ROLE_LABELS[item]).join(", ")}`
-                : "Role"
-            }
-            part={role}
-            notJudged="Not judged: no clear role type"
-          />
+          {/* Many titles, such as "Software Engineer", don't name a kind of role. */}
+          {role.weight > 0 && (
+            <Part
+              name={
+                job_roles.length > 0
+                  ? `Role: ${job_roles.map((item) => ROLE_LABELS[item]).join(", ")}`
+                  : "Role"
+              }
+              part={role}
+              notJudged="Not judged"
+            />
+          )}
           {adjustments.map(({ reason, points }) => (
             <li key={reason} className="flex justify-between gap-4 text-sm">
               <span className="font-medium text-neutral-900">{ADJUSTMENT_LABELS[reason]}</span>
@@ -101,7 +102,9 @@ export function Breakdown({ breakdown }: { breakdown: MatchBreakdown }) {
         </ul>
         {shared && (
           <p className="mt-4 text-xs text-neutral-500">
-            Points from a part that can&apos;t be judged are shared among the others.
+            {role.weight === 0
+              ? "This job doesn't name a kind of role, such as backend, so those points went to the other parts."
+              : "Points from a part that can't be judged are shared among the others."}
           </p>
         )}
       </section>

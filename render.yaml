@@ -1,4 +1,4 @@
-# The FastAPI service on Render's free plan. Setup steps are in README.md, "Deployment".
+# The FastAPI service on Render's free plan. Setup steps are in docs/DEPLOYMENT.md.
 # Render asks for the `sync: false` values once, when the Blueprint is created. Never put them here.
 services:
   - type: web

@@ -1,5 +1,6 @@
 import type { JobSeniority } from "@/db/schema";
 import { SENIORITY_LABELS } from "@/lib/jobs/filters";
+import { STRONG_SCORE } from "@/lib/matching/report";
 import type { JobScore } from "@/server/jobs";
 
 const BADGE =
@@ -29,7 +30,7 @@ export function ScoreBadge({
   }
   const color = fewSkills
     ? "bg-neutral-100 text-neutral-700"
-    : score >= 70
+    : score >= STRONG_SCORE
       ? "bg-emerald-100 text-emerald-900"
       : "bg-amber-100 text-amber-900";
   return (

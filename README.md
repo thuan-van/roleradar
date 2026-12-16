@@ -1,12 +1,24 @@
 # RoleRadar
 
-A job application tracker and resume matcher for new-grad software engineers.
+**Find the new-grad engineering roles that fit your resume, see why they fit, and track every application.**
 
-- **Track** every application through a pipeline: Saved → Applied → OA → Interview → Offer / Rejected.
-- **Match** your resume against a job description and get a 0–100 score and the reasons for it: skills you match, skills you're missing, keywords, role fit and seniority. Then get AI suggestions for rewording bullets you already have.
-- **Discover** roles from the public Greenhouse and Lever job boards of companies you follow, ranked by how well they match you, with early-career engineering roles first. Apply on the company's site, save or score one in a click.
+![The job feed, with match scores, missing skills and application stages](frontend/src/app/screenshot-jobs.png)
 
-> **Status:** early development. Steps 1–15 are done: the repo scaffold, CI, the PostgreSQL schema (Drizzle), live health checks, authentication (email/password, optional GitHub), the application pipeline dashboard, resume upload with text extraction, resume matching, AI bullet suggestions, job board syncing, scheduled syncing with a ranked feed, everything needed to [deploy it for free](#deployment), [rate limits](#rate-limits) on sign-up, login and resume uploads, [demo data](#try-it-with-demo-data), a feed that [knows seniority and role type](#how-matching-works), and [syncing, scoring and browsing](#scheduled-syncing-and-the-ranked-feed) that need fewer clicks. It hasn't been deployed yet.
+- **Discover:** follow companies on Greenhouse and Lever. Early-career engineering roles in the US come first, ranked by how well they match your resume.
+- **Understand:** every score comes with its reasons: the skills you have, the ones you're missing, and every point taken off.
+- **Track:** move applications from saved to offer, and see which ones have gone quiet.
+
+**Status:** tested end to end, not deployed yet. [Try it locally with demo data](#try-it-with-demo-data), or [deploy it for free](docs/DEPLOYMENT.md).
+
+## Engineering highlights
+
+- **AI output is checked, not trusted.** Claude rewords resume bullets, and code drops any suggestion that adds a skill, number or name the original doesn't have. ([ADR-009](DECISIONS.md), [`grounding.py`](backend/app/suggestions/grounding.py))
+- **Scores are deterministic.** The same resume and posting always get the same score, with a stored breakdown. No LLM is involved, so scoring thousands of postings is free. ([ADR-008](DECISIONS.md), [`score.py`](backend/app/matching/score.py))
+- **Two services with a narrow, authenticated link.** Next.js signs a 60-second token naming the user for every call to FastAPI, and browsers never reach FastAPI. ([ADR-005](DECISIONS.md))
+- **Built for free hosting that sleeps.** Pages wake the backend and explain the wait, scheduled runs are small and repeatable, and the demo needs no backend at all. ([ADR-012](DECISIONS.md))
+- **Tested end to end.** Playwright runs both real services against PostgreSQL, with fake servers in place of Anthropic, Greenhouse and Lever.
+
+Every major choice, with its tradeoffs, is in [DECISIONS.md](DECISIONS.md).
 
 ## Architecture
 
@@ -25,15 +37,14 @@ flowchart LR
 - Next.js calls **FastAPI** from the server for the heavier jobs: reading PDFs, resume matching, bullet suggestions and downloading job boards. Browsers never call FastAPI. Each `/api/v1` request must carry a token, signed by Next.js and valid for 60 seconds, that names the signed-in user.
 - The database schema and migrations are owned by Next.js (Drizzle). FastAPI returns its results and Next.js saves them.
 
-The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
-
 ## Repository layout
 
 ```
 roleradar/
 ├── frontend/                 # Next.js 15 App Router + TypeScript + Tailwind (pnpm)
 │   ├── src/
-│   │   ├── app/page.tsx              # system status page
+│   │   ├── app/page.tsx              # landing page
+│   │   ├── app/status/page.tsx       # system status page
 │   │   ├── app/api/health/route.ts   # GET /api/health (frontend + database + backend)
 │   │   ├── db/schema.ts              # Drizzle schema: single source of truth for all tables
 │   │   ├── db/index.ts               # server-only Drizzle client (postgres.js)
@@ -68,6 +79,7 @@ roleradar/
 │   ├── ci.yml                # lint + tests for both services
 │   └── sync-boards.yml       # syncs boards and scores postings every 6 hours
 ├── docker-compose.yml        # local PostgreSQL 16
+├── docs/DEPLOYMENT.md        # hosting, releases and troubleshooting
 ├── README.md
 └── DECISIONS.md
 ```
@@ -88,12 +100,13 @@ pnpm dev        # http://localhost:3000/login
 |---|---|
 | `demo@roleradar.example` | `roleradar-demo` |
 
-A good tour: the **dashboard**, with applications at every stage, then **Jobs**, which opens on the 4 early-career engineering roles and has toggles for the rest, then **Match**, where the "Software Engineer, New Grad" report has suggestions.
+A good tour: **Jobs**, which opens on the 4 early-career engineering roles and has toggles for the rest, then **Why this score?** on "Software Engineer, New Grad", whose report has suggestions, then **Applications**, with one at every stage.
 
-- **It's all made up:** the person, the 4 companies and the 26 postings, so **Apply on Company Site** leads nowhere. The scores are real, worked out by the app's own scorer. Seeding calls no outside service and costs nothing.
+- **It's all made up:** the person, the 4 companies and the 26 postings, so they say **Demo posting** instead of having an Apply button. The scores are real, worked out by the app's own scorer. Seeding calls no outside service and costs nothing.
 - **Running it again resets the demo.** That deletes whatever you changed in the demo account. Other accounts aren't touched.
 - **The demo boards are paused,** because the companies don't exist. To try syncing, follow a real one.
 - **Only for your own machine by default.** A database anywhere else is refused unless you name its host: `pnpm db:seed --allow-remote=<host name>`. The demo account then gets a random password, shown once.
+- **It can be public.** With `PUBLIC_DEMO=1`, the home page has a **Try the live demo** button that opens the account without a password, read-only. See [Deployment](docs/DEPLOYMENT.md#7-the-public-demo-optional).
 
 To change the content, edit [`demo.json`](frontend/scripts/seed/demo.json), then run `python scripts/score_demo_data.py` in `backend/` to update the scores. Do the same after changing the scoring rules.
 
@@ -133,7 +146,7 @@ pnpm db:push                  # create/update the tables in your local database
 | Script | What it does |
 |---|---|
 | `pnpm db:generate` | Write a SQL migration to `drizzle/` from changes in `schema.ts` (commit it) |
-| `pnpm db:migrate` | Apply the committed migrations to the database in `MIGRATION_DATABASE_URL` (production, see [Deployment](#deployment)) |
+| `pnpm db:migrate` | Apply the committed migrations to the database in `MIGRATION_DATABASE_URL` (production, see [Deployment](docs/DEPLOYMENT.md)) |
 | `pnpm db:push` | Apply `schema.ts` directly to the database in `DATABASE_URL` (local development) |
 | `pnpm db:seed` | Create or reset the [demo account](#try-it-with-demo-data) |
 | `pnpm db:studio` | Browse the database in Drizzle Studio |
@@ -174,7 +187,7 @@ Requires Node.js 22.12+ and pnpm (the version is pinned in `frontend/package.jso
 
 ```bash
 cd frontend
-pnpm dev                      # http://localhost:3000 shows system status
+pnpm dev                      # http://localhost:3000
 curl http://localhost:3000/api/health
 ```
 
@@ -183,7 +196,7 @@ curl http://localhost:3000/api/health
 - **database:** `select 1` from the Next.js server.
 - **backend:** the FastAPI `/health`. It's `degraded` when FastAPI is reachable but its database is down, and `down` when FastAPI is unreachable.
 
-It returns 200 only when everything is `ok`, and 503 otherwise. The home page shows the same status.
+It returns 200 only when everything is `ok`, and 503 otherwise. `/status` shows the same.
 
 Frontend checks: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`.
 
@@ -262,7 +275,7 @@ The checks are in [`backend/app/suggestions/grounding.py`](backend/app/suggestio
 
 ### Job boards
 
-Follow companies at `/jobs/boards`: pick one of 15 popular ones, or paste a Greenhouse or Lever board URL such as `https://boards.greenhouse.io/stripe` or `https://jobs.lever.co/palantir`, or just its slug (`stripe`). A company's own careers page and Workday, Ashby or LinkedIn links don't work. Postings appear at `/jobs`, where you can search, filter, apply on the company's site, save one to your applications or score your resume against it. No API key is needed.
+Follow companies at `/jobs/boards`: pick one of 15 popular ones, or paste a Greenhouse or Lever board URL such as `https://boards.greenhouse.io/stripe` or `https://jobs.lever.co/palantir`, or just its slug (`stripe`). A company's own careers page and Workday, Ashby or LinkedIn links don't work. Postings appear at `/jobs`, where you can search, filter, apply on the company's site, save one to your applications, see why it got its score, or hide it with **Not interested**. After you open a company's site, the posting asks whether you applied, and records it if you say so. No API key is needed.
 
 - **Syncing** happens on a schedule if you set it up (below), or when you click **Sync** on a board or **Sync all boards**, which goes through them one by one and skips paused ones. A board can be synced every 15 minutes, whoever asks. Postings that have left the board are marked closed, not deleted. A failed sync changes no postings.
 - **Postings are shared, what you do with them is private.** Each board is stored once, and you see only the boards you follow. When a board's last follower removes it, its postings are deleted, except any saved to an application.
@@ -317,150 +330,6 @@ pnpm test:db
 pnpm build && pnpm test:e2e              # set E2E_DATABASE_URL if your Postgres needs other credentials
 ```
 
-## Deployment
-
-Everything runs on free plans: PostgreSQL on **Neon**, FastAPI on **Render**, Next.js on **Vercel** and the schedule on **GitHub Actions**. Follow the steps in order, because each needs something from the one before. Use US East everywhere, since Neon's and Render's regions can't be changed later.
-
-> **To be sure of $0, don't add a payment method to Render.** Without one, going over the free limits suspends the service until next month. With one, Render bills you for extra traffic. Bullet suggestions are the only feature that costs money, and they stay off until you add an Anthropic key.
-
-### 1. Generate the secrets
-
-Run `openssl rand -hex 32` four times and keep the results in a password manager:
-
-| Name | Goes in |
-|---|---|
-| `AUTH_SECRET` | Vercel |
-| `INTERNAL_JWT_SECRET` | Vercel and Render (same value) |
-| `CRON_SECRET` | Vercel and GitHub (same value) |
-| Password for `roleradar_health` | Step 2 |
-
-Never commit them. `.env` files are ignored by Git.
-
-### 2. Neon: the database
-
-1. Create a project in **AWS US East 1 (N. Virginia)** with **PostgreSQL 16**, the version CI tests.
-2. Under **Connect**, copy two URLs: the **pooled** one (its host contains `-pooler`) and the **direct** one (turn connection pooling off). Keep the `?sslmode=require…` part.
-3. Create the tables, using the **direct** URL:
-
-   ```bash
-   cd frontend && pnpm install
-   MIGRATION_DATABASE_URL='postgresql://…direct URL…' pnpm db:migrate
-   ```
-
-   It names the database, applies the files in `frontend/drizzle/` that are missing, and can be run again safely. **Never use `pnpm db:push` in production:** it can drop columns, and it leaves no record of what was applied.
-4. FastAPI only checks that the database answers, so give it a login that can't read any table. In Neon's SQL Editor:
-
-   ```sql
-   CREATE ROLE roleradar_health LOGIN PASSWORD 'the fourth secret';
-   ```
-
-   Its URL is the pooled URL with this user name and password.
-
-### 3. Render: FastAPI
-
-1. Choose **New → Blueprint** and select this repository. Render reads [`render.yaml`](render.yaml).
-2. Enter `DATABASE_URL` (the `roleradar_health` URL) and `INTERNAL_JWT_SECRET`.
-3. When it's live, copy its address and check it:
-
-   ```bash
-   curl https://<service>.onrender.com/health   # {"status":"ok","version":"0.1.0","database":"ok"}
-   ```
-
-If the deploy fails with `Value error, …`, the message names the setting to fix.
-
-### 4. Vercel: Next.js
-
-1. Import the repository and set **Root Directory** to `frontend`.
-2. Add these for the **Production** environment only:
-
-   | Name | Value |
-   |---|---|
-   | `DATABASE_URL` | Neon's **pooled** URL |
-   | `BACKEND_URL` | The Render address, starting with `https://` |
-   | `AUTH_SECRET`, `INTERNAL_JWT_SECRET`, `CRON_SECRET` | From step 1 |
-   | `CLOSED_POSTING_RETENTION_DAYS` | Optional. Default 30 |
-
-   Leave out `AUTH_TRUST_HOST`: Vercel doesn't need it.
-3. Deploy. If every page returns an error 500, open the function logs. `Refusing to start` lists the settings to fix. Changed settings take effect after a redeploy.
-
-[`vercel.json`](frontend/vercel.json) skips preview deployments, which would otherwise need the production secrets. Vercel's free plan is for personal, non-commercial use.
-
-**GitHub login (optional):** create a GitHub OAuth app with the callback URL `https://<app>.vercel.app/api/auth/callback/github`, then add `AUTH_GITHUB_ID` and `AUTH_GITHUB_SECRET`.
-
-### 5. Run the smoke test
-
-```bash
-APP_URL=https://<app>.vercel.app BACKEND_URL=https://<service>.onrender.com node scripts/smoke-prod.mjs
-```
-
-It only reads. It checks that all three services are healthy, that `/jobs` sends visitors to the login page, and that the cron endpoint and FastAPI refuse strangers. The first run may wait two minutes for Render to wake. Then sign up, upload a resume and follow a company.
-
-### 6. GitHub Actions: the schedule
-
-1. Under **Settings → Secrets and variables → Actions**, add `APP_URL` (`https://<app>.vercel.app`) and `CRON_SECRET`.
-2. Open **Actions → Sync job boards → Run workflow**, and check that it succeeds.
-
-To do one run from your own machine instead:
-
-```bash
-read -rs CRON_SECRET && export CRON_SECRET    # paste it: this keeps it out of your shell history
-APP_URL=https://<app>.vercel.app node scripts/smoke-prod.mjs --run-cron
-```
-
-This is a real run: it syncs boards, scores postings and deletes expired ones.
-
-### When the server is asleep
-
-Render's free service sleeps after 15 minutes without a request and takes about a minute to wake. Neon sleeps after 5 minutes and wakes in under a second.
-
-- **In the app:** before an upload, match, sync or suggestion, Next.js asks FastAPI's `/livez` for up to 75 seconds until it answers, then sends the real request once. After 5 seconds the page explains the wait. Opening the dashboard also wakes it. A server that doesn't wake never uses up one of the day's suggestions.
-- **On the schedule:** a call waits up to 25 seconds for FastAPI and otherwise returns 503 before touching any board. The workflow tries again after 30 seconds and gives up after 5 failures in a row, about 4 minutes.
-- **Tracking applications** doesn't use FastAPI, so it's never affected.
-
-Nothing pings the service to keep it awake. Render discourages that, and it would use nearly all of the month's free hours.
-
-### Releasing a change
-
-1. If the change has a new file in `frontend/drizzle/`, run `pnpm db:migrate` against production **before** pushing. The old code keeps running meanwhile, so migrations should only add things. Remove a column in a later release, once nothing uses it.
-2. Push to `main`. Render waits for CI to pass. **Vercel doesn't**, so let CI pass on a branch first.
-3. Run the smoke test.
-
-**To undo a release**, use Vercel's Instant Rollback and Render's Rollback. The database isn't rolled back, which is another reason for migrations to only add things.
-
-**To change a secret:** update every place in the table in step 1, then redeploy. Between the two deploys of a new `INTERNAL_JWT_SECRET`, matching and uploads fail. A new `AUTH_SECRET` logs everyone out.
-
-**To change Python packages:** edit `pyproject.toml`, then run `pip-compile --generate-hashes --strip-extras --output-file=requirements.lock pyproject.toml` in `backend/` with Python 3.11 (from `pip-tools`). CI and Render both install from that file.
-
-### If something goes wrong
-
-| What you see | Likely cause |
-|---|---|
-| Every page returns 500 | A setting is missing or weak. Look for `Refusing to start` in Vercel's logs |
-| Uploads and matches are always "unavailable", but `/health` is ok | `INTERNAL_JWT_SECRET` differs between Vercel and Render |
-| FastAPI answers 400 `Invalid host header` | You use a custom domain. Add it to `ALLOWED_HOSTS` in Render, along with the `onrender.com` name |
-| The workflow reports HTTP 401 | `CRON_SECRET` differs between GitHub and Vercel |
-| The workflow reports HTTP 503 | `CRON_SECRET` isn't set in Vercel, or FastAPI isn't waking up |
-| Someone sees "Too many login attempts" or "Too many sign-ups" | They, or others on their network, reached a [rate limit](#rate-limits). It ends by itself. To end it for everyone now, run `DELETE FROM rate_limits;` in Neon's SQL Editor |
-| Someone sees "Too many uploads" or "You've reached the daily upload limit" | They reached their own [upload limit](#rate-limits). It ends by itself, within an hour or a day |
-| Every login and sign-up fails after an update | The newest migration wasn't applied. Run `pnpm db:migrate` |
-| `db:migrate` says there's no migration history | The database was made with `db:push`. Use an empty one |
-
-### Free limits to watch
-
-As of December 2026. Check the providers' pages for changes.
-
-| Limit | What uses it |
-|---|---|
-| Render: 5 GB outbound a month | Board syncs, by far the most. Uncompressed, the 15 popular boards would use about 2.4 GB and 100 boards about 16 GB (estimates). Replies are compressed, but with many boards, run the schedule every 12 hours |
-| Render: 750 hours a month | Enough for one service running all month. Other free services in the workspace share it |
-| Render: 512 MB and a tenth of a CPU | Reading PDFs, so they're read one at a time |
-| Neon: 1 GB, 100 compute-hours and 5 GB outbound a month | Postings and matches |
-| Vercel: 300 seconds a request | The slowest pages allow themselves 150 |
-
-After the first few scheduled runs, look at how long each call takes in the workflow log, and at memory and bandwidth in Render's dashboard. The limits per run in [`cron.ts`](frontend/src/server/cron.ts) were set from measurements on a laptop.
-
-> **Before sharing the link widely:** anyone can sign up. Sign-up, login and uploads are [limited](#rate-limits). More than 20 people signing up within an hour on the same Wi-Fi, such as at an event, will be refused.
-
 ## Continuous integration
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request, with three parallel jobs:
@@ -468,21 +337,3 @@ After the first few scheduled runs, look at how long each call takes in the work
 - **Backend:** `ruff check`, `ruff format --check`, then `pytest` on Python 3.11, against a `postgres:16` service container. The committed migrations in `frontend/drizzle/` are applied to that container first, which proves they run on a real database.
 - **Frontend:** `pnpm lint`, `pnpm typecheck`, `pnpm test`, a **schema drift check** (`pnpm db:generate` must produce no new files), then `pnpm build` on Node 24. The build needs no database or secrets.
 - **End-to-end:** the database tests, then Playwright against both real servers and a `postgres:16` container: sign-up and login and their limits, identity confirmed by FastAPI, the application pipeline, resume uploads (including unusable files and the upload limits), resume matching, bullet suggestions, job boards and scheduled syncing (against the fake servers), the production smoke test, the demo account, and one user being unable to open another's data.
-
-## Roadmap
-
-1. ✅ Repo scaffold, health checks, status page, CI, docs
-2. ✅ PostgreSQL schema (Drizzle), live database health checks
-3. ✅ Auth (Auth.js: email/password + GitHub)
-4. ✅ Application pipeline dashboard
-5. ✅ Resume upload, text extraction and management
-6. ✅ Resume matching: deterministic scorer, `/api/v1/match` and match reports
-7. ✅ AI bullet suggestions, checked against the resume
-8. ✅ Greenhouse / Lever job boards: follow, sync, browse, save and score
-9. ✅ Scheduled syncing, automatic feed scoring, closed-posting cleanup
-10. ✅ Deployment: configuration, startup checks, smoke test and runbook
-11. ✅ Rate limits on sign-up and login
-12. ✅ Rate limits on resume uploads
-13. ✅ Demo data: `pnpm db:seed`
-14. ✅ Seniority and role type in scoring, a feed for early-career engineers, and apply links
-15. ✅ Sync all boards, automatic scoring, a US-only feed, and page and scroll navigation

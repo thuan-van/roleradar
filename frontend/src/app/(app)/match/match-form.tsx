@@ -10,7 +10,7 @@ import { WakingNote } from "../waking-note";
 import { useReadOnly } from "../read-only";
 
 const INPUT =
-  "mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-neutral-900 outline-none focus:border-neutral-900";
+  "mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-neutral-900 outline-none focus:border-accent";
 const LABEL = "block text-sm font-medium text-neutral-700";
 
 export function MatchForm({
@@ -81,7 +81,7 @@ export function MatchForm({
       <button
         type="submit"
         disabled={pending || readOnly}
-        className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-60"
+        className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark disabled:opacity-60"
       >
         {pending ? "Scoring…" : "Score my resume"}
       </button>

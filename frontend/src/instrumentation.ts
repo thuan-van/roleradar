@@ -6,7 +6,7 @@ export function register() {
 
   const problems = productionProblems(process.env);
   if (problems.length > 0) {
-    throw new Error(`Refusing to start:\n- ${problems.join("\n- ")}\nSee README.md, "Deployment".`);
+    throw new Error(`Refusing to start:\n- ${problems.join("\n- ")}\nSee docs/DEPLOYMENT.md.`);
   }
   if (!process.env.CRON_SECRET) {
     console.warn("CRON_SECRET is not set, so scheduled syncing is off.");

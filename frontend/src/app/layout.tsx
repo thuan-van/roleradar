@@ -14,7 +14,8 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "RoleRadar",
-  description: "Job application tracker and resume matcher for new-grad engineers.",
+  description: 
+    "Finds new-grad engineering roles, scores them against your resume, shows why, and tracks your applications.",
 };
 
 export default function RootLayout({

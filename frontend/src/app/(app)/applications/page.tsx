@@ -89,7 +89,7 @@ export default async function ApplicationsPage() {
         </div>
         <Link
           href="/applications/new"
-          className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700"
+          className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark"
         >
           Add application
         </Link>

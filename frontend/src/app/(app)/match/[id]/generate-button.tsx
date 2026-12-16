@@ -28,7 +28,7 @@ export function GenerateButton({ reportId, hasSaved }: { reportId: string; hasSa
         type="button"
         onClick={generate}
         disabled={pending}
-        className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-60"
+        className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark disabled:opacity-60"
       >
         {hasSaved ? "Generate again" : "Suggest better bullets"}
       </button>

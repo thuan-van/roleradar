@@ -21,7 +21,7 @@ export const metadata: Metadata = { title: "Jobs · RoleRadar" };
 export const maxDuration = 150;
 
 const INPUT =
-  "mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-neutral-900 outline-none focus:border-neutral-900";
+  "mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-neutral-900 outline-none focus:border-accent";
 const LABEL = "block text-sm font-medium text-neutral-700";
 const EMPTY =
   "mt-6 rounded-xl border border-dashed border-neutral-300 bg-white px-6 py-12 text-center text-sm text-neutral-600";
@@ -82,7 +82,7 @@ function Toggle({ on, filters, children }: { on: boolean; filters: JobFilters; c
       scroll={false}
       className={`rounded-full border px-3 py-1 text-sm ${
         on
-          ? "border-neutral-900 bg-neutral-900 text-white"
+          ? "border-accent bg-accent text-white"
           : "border-neutral-300 bg-white text-neutral-900 hover:bg-neutral-100"
       }`}
     >
@@ -116,7 +116,7 @@ export default async function JobsPage({
           {boards.length > 0 && resumeCount > 0 && <ScorePostings />}
           <Link
             href="/jobs/boards"
-            className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700"
+            className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark"
           >
             Manage companies
           </Link>
@@ -179,7 +179,7 @@ export default async function JobsPage({
               </label>
               <button
                 type="submit"
-                className="col-span-2 h-[42px] rounded-lg bg-neutral-900 px-4 text-sm font-medium text-white hover:bg-neutral-700 sm:col-span-1"
+                className="col-span-2 h-[38px] rounded-lg bg-accent px-4 text-sm font-medium text-white hover:bg-accent-dark sm:col-span-1"
               >
                 Search
               </button>

@@ -20,6 +20,7 @@ import {
   matchResultSchema,
   ROLE_LABELS,
   SCORING_VERSION,
+  scoreVerdict,
 } from "./report";
 
 const backend = (path: string) =>
@@ -134,4 +135,14 @@ test.each([
 test("reports from before adjustments existed can still be read", () => {
   const { adjustments, ...old } = result;
   expect(matchResultSchema.parse(old)).toEqual({ ...old, adjustments });
+});
+
+test.each([
+  [100, "Strong match"],
+  [70, "Strong match"],
+  [69, "Partial match"],
+  [40, "Partial match"],
+  [39, "Weak match"],
+])("a score of %i is a %s", (score, label) => {
+  expect(scoreVerdict(score).label).toBe(label);
 });

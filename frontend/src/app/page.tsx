@@ -1,14 +1,18 @@
+import Image from "next/image";
 import Link from "next/link";
 
 import { auth } from "@/auth";
 import { isPublicDemo, isReadOnly } from "@/lib/demo";
 import { leaveDemoToSignUp, startDemo } from "@/server/auth-actions";
 
+import { Logo } from "./logo";
+import feed from "./screenshot-jobs.png";
+
 export const dynamic = "force-dynamic";
 
 const REPOSITORY = "https://github.com/thuan-van/roleradar";
 const PRIMARY =
-  "inline-block rounded-lg bg-neutral-900 px-5 py-2.5 font-medium text-white hover:bg-neutral-700";
+  "inline-block rounded-lg bg-accent px-5 py-2.5 font-medium text-white hover:bg-accent-dark";
 const SECONDARY =
   "inline-block rounded-lg border border-neutral-300 bg-white px-5 py-2.5 font-medium text-neutral-900 hover:bg-neutral-100";
 
@@ -18,7 +22,7 @@ const POINTS = [
     text: "Every posting gets a 0–100 match against your resume, with the skills you have, the ones you're missing and every point taken off. Fixed rules, so the same text always gets the same score.",
   },
   {
-    title: "AI that can't invent",
+    title: "AI that gets checked",
     text: "Claude suggests clearer wording for your resume bullets. Code then drops any suggestion that adds a skill, number or name the original bullet doesn't have.",
   },
   {
@@ -35,7 +39,10 @@ export default async function Home() {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-6 py-5 text-sm">
-        <span className="font-semibold text-neutral-900">RoleRadar</span>
+        <span className="flex items-center gap-2 font-semibold text-neutral-900">
+          <Logo />
+          RoleRadar
+        </span>
         <nav className="flex items-center gap-5 text-neutral-600">
           <a href={REPOSITORY} className="hover:text-neutral-900">
             GitHub
@@ -87,6 +94,14 @@ export default async function Home() {
         {!userId && isPublicDemo() && (
           <p className="mt-3 text-sm text-neutral-500">No account needed. The demo data is made up.</p>
         )}
+
+        <Image
+          src={feed}
+          alt="The job feed: postings with their match scores, the skills that are missing and how far each application got"
+          priority
+          sizes="(min-width: 1024px) 976px, 100vw"
+          className="mt-12 rounded-xl border border-neutral-200 shadow-lg"
+        />
 
         <ul className="mt-16 grid gap-8 sm:grid-cols-3">
           {POINTS.map(({ title, text }) => (

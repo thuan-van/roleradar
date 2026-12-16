@@ -609,3 +609,35 @@ Using the app with 12 real boards showed more friction. Each board had to be syn
 - **People outside the US use the app:** let users choose their countries.
 - **Wrong places are reported often:** use a real place database.
 - **Scoring has to finish without an open tab:** add a job queue.
+
+---
+
+## ADR-018: A public read-only demo, a landing page, and triage in the feed
+
+**Date:** 2026-12-16 · **Status:** Accepted · **Changes:** no public demo (ADR-015), what Apply does (ADR-016), the board's address
+
+### Context
+An audit looked at the app as a recruiter with 45 seconds, and as someone using it every day. The home page was a system status page that said "Degraded" whenever Render was asleep, and nothing pointed to the demo. `/applications` didn't exist. In the feed, rows didn't say why they scored as they did, a posting couldn't be hidden, and applying wasn't recorded anywhere.
+
+### Decisions
+1. **`PUBLIC_DEMO=1` lets anyone open the demo account without a password.** It's off by default. A separate Auth.js provider opens that one account and exists only while the setting is on.
+2. **The public demo is read-only, enforced on the server.** Every action that changes data or costs money calls `requireEditor()`, which refuses the demo account. A test calls every action and fails if one doesn't. The disabled buttons are only a courtesy.
+3. **The demo never calls FastAPI.** Its scores, reports and suggestions are seeded, so a sleeping backend can't slow down a first visit. An end-to-end test runs it with no FastAPI at all.
+4. **The home page explains the product and waits for nothing.** The system status moved to `/status`. A backend that times out is shown as waking up, not down.
+5. **Feed rows show the missing skills and the application's stage.** "Why this score?" opens the report that explains the score if there is one, instead of making another.
+6. **"Not interested" uses the `dismissed` status that matches already had.** It counts under any of the user's resumes. When a resume is deleted, the one that takes over gets its dismissals.
+7. **After Apply is clicked, the row asks "Did you apply?"** Only the answer changes anything, so opening a posting still isn't the same as applying.
+8. **The board is at `/applications`,** and `/dashboard` redirects there. An application with no answer after 14 days is marked for follow-up. The time in a stage comes from its history, because `updated_at` also changes when notes do.
+
+### Tradeoffs we accept
+- Visitors can't try saving or moving anything in the demo without signing up.
+- The demo's dates get older until someone seeds it again.
+- Dismissing needs a resume, and deleting the last one forgets what was dismissed.
+- "Why this score?" makes a new report each time for a posting that isn't saved, because reports are linked to applications.
+- "Did you apply?" is forgotten when the page is left.
+- 14 days is a guess. It can't be changed yet.
+
+### Revisit when
+- **Visitors want to try changes in the demo:** give each a private copy that expires.
+- **Many reports pile up for unsaved postings:** link reports to postings.
+- **The demo looks stale too often:** seed it on a schedule.

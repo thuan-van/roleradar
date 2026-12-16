@@ -79,3 +79,14 @@ export function describeRequirement({ any_of, matched_by }: Requirement): string
   if (!any_of.includes(matched_by)) return `${any_of.join(" or ")} (from ${matched_by})`;
   return any_of.length === 1 ? matched_by : `${matched_by} (one of ${any_of.join(", ")})`;
 }
+
+/** A good enough match to apply. The feed's green badge starts here too. */
+export const STRONG_SCORE = 70;
+const PARTIAL_SCORE = 40;
+
+/** A score in words, with the text color that goes with it. */
+export function scoreVerdict(score: number): { label: string; color: string } {
+  if (score >= STRONG_SCORE) return { label: "Strong match", color: "text-emerald-700" };
+  if (score >= PARTIAL_SCORE) return { label: "Partial match", color: "text-amber-700" };
+  return { label: "Weak match", color: "text-neutral-600" };
+}

@@ -152,7 +152,7 @@ export function ScoringStatus() {
               </span>
               <progress
                 aria-label="Scoring postings"
-                className="h-1.5 w-32 accent-neutral-900"
+                className="h-1.5 w-32 accent-accent"
                 value={total === null ? undefined : done}
                 max={total || 1}
               />

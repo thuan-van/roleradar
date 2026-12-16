@@ -1,9 +1,11 @@
 import Link from "next/link";
 
+import { Logo } from "@/app/logo";
 import { isReadOnly } from "@/lib/demo";
 import { leaveDemoToSignUp, logOut } from "@/server/auth-actions";
 import { getCurrentUser } from "@/server/current-user";
 
+import { NavLink } from "./nav-link";
 import { ReadOnlyProvider } from "./read-only";
 import { ScoringProvider, ScoringStatus } from "./scoring";
 
@@ -28,23 +30,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </form>
           )}
           <header className="border-b border-neutral-200 bg-white">
-            <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-              <nav className="flex items-center gap-3 text-sm sm:gap-6">
-                <Link href="/" className="font-semibold text-neutral-900">
-                  RoleRadar
-                </Link>
-                <Link href="/applications" className="text-neutral-600 hover:text-neutral-900">
-                  Applications
-                </Link>
-                <Link href="/jobs" className="text-neutral-600 hover:text-neutral-900">
-                  Jobs
-                </Link>
-                <Link href="/resumes" className="text-neutral-600 hover:text-neutral-900">
-                  Resumes
-                </Link>
-                <Link href="/match" className="text-neutral-600 hover:text-neutral-900">
-                  Match
-                </Link>
+            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+              <Link href="/" className="flex items-center gap-2 font-semibold text-neutral-900">
+                <Logo />
+                RoleRadar
+              </Link>
+              <nav className="order-last flex w-full gap-5 text-sm sm:order-none sm:w-auto sm:flex-1 sm:gap-6 sm:pl-3">
+                <NavLink href="/applications">Applications</NavLink>
+                <NavLink href="/jobs">Jobs</NavLink>
+                <NavLink href="/resumes">Resumes</NavLink>
+                <NavLink href="/match">Match</NavLink>
               </nav>
               <form action={logOut}>
                 <button

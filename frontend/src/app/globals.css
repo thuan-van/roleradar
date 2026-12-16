@@ -5,11 +5,16 @@
   color-scheme: light;
   --background: #ffffff;
   --foreground: #171717;
+  /* Main buttons, the current page and progress bars. White text on it passes WCAG AA. */
+  --accent: #1d4ed8;
+  --accent-dark: #1e40af;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-accent: var(--accent);
+  --color-accent-dark: var(--accent-dark);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -17,5 +22,5 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }

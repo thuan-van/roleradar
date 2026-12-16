@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 
-import { breakdownSchema } from "@/lib/matching/report";
+import { breakdownSchema, describeRequirement, scoreVerdict } from "@/lib/matching/report";
 import { requireUser } from "@/server/current-user";
 import { getMatchReport } from "@/server/match-reports";
 
@@ -28,6 +28,10 @@ export default async function MatchReportPage({ params }: { params: Promise<{ id
   const { report, resumeName, application } = details;
   // Checked, because an old report may predate the current format.
   const breakdown = breakdownSchema.safeParse(report.breakdown);
+  const verdict = scoreVerdict(report.score);
+  const missing = breakdown.success
+    ? breakdown.data.missing_skills.map(describeRequirement).join(", ")
+    : "";
 
   return (
     <main className="mx-auto max-w-2xl px-6 py-10">
@@ -58,9 +62,14 @@ export default async function MatchReportPage({ params }: { params: Promise<{ id
           )}
         </div>
         <p aria-label="Match score" className="shrink-0 text-neutral-500">
-          <span className="text-4xl font-semibold text-neutral-900">{report.score}</span>/100
+          <span className={`text-5xl font-semibold ${verdict.color}`}>{report.score}</span>/100
         </p>
       </div>
+
+      <p className="mt-4 text-neutral-800">
+        <span className={`font-medium ${verdict.color}`}>{verdict.label}.</span>{" "}
+        {missing && `Missing from your resume: ${missing}.`}
+      </p>
 
       {breakdown.success ? (
         <>
@@ -78,15 +87,12 @@ export default async function MatchReportPage({ params }: { params: Promise<{ id
       )}
 
       <section className="mt-6 rounded-xl border border-neutral-200 bg-white p-6 shadow-sm">
-        <h2 id="job-description" className="mb-4 font-semibold text-neutral-900">
-          Job description
-        </h2>
-        <pre
-          aria-labelledby="job-description"
-          className="font-sans text-sm break-words whitespace-pre-wrap text-neutral-800"
-        >
-          {report.jobDescription}
-        </pre>
+        <details>
+          <summary className="cursor-pointer font-semibold text-neutral-900">Job description</summary>
+          <pre className="mt-4 font-sans text-sm break-words whitespace-pre-wrap text-neutral-800">
+            {report.jobDescription}
+          </pre>
+        </details>
       </section>
 
       <div className="mt-6">

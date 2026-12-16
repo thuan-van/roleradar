@@ -12,7 +12,7 @@ import { useReadOnly } from "../../read-only";
 type Preset = BoardRef & { company: string; isFollowed: boolean };
 
 const INPUT =
-  "mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-neutral-900 outline-none focus:border-neutral-900";
+  "mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-neutral-900 outline-none focus:border-accent";
 const LABEL = "block text-sm font-medium text-neutral-700";
 
 /** One at a time: every button waits for the board being added, as the server would insist. */
@@ -106,7 +106,7 @@ export function AddBoards({ presets }: { presets: Preset[] }) {
         <button
           type="submit"
           disabled={pending || readOnly}
-          className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-60"
+          className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark disabled:opacity-60"
         >
           Follow
         </button>
