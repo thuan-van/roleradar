@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { timeAgo } from "./time-ago";
+import { shortDate, timeAgo } from "./time-ago";
 
 const NOW = Date.parse("2026-12-16T12:00:00Z");
 
@@ -13,4 +13,9 @@ test.each([
   ["2026-09-01T12:00:00Z", "3 months ago"],
 ])("%s was %s", (date, text) => {
   expect(timeAgo(new Date(date), NOW)).toBe(text);
+});
+
+test("a calendar date is short, and says the year only when it's another one", () => {
+  expect(shortDate("2026-12-01", new Date(NOW))).toBe("Dec 1");
+  expect(shortDate("2025-12-31", new Date(NOW))).toBe("Dec 31, 2025");
 });

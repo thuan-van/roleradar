@@ -24,7 +24,10 @@ const fillAppliedDate = (status: ApplicationStatus, current: string | null, loca
 export type ApplicationCard = Pick<
   Application,
   "id" | "company" | "roleTitle" | "status" | "appliedDate"
->;
+> & {
+  /** When it reached its current status. */
+  stageSince: Date;
+};
 
 export async function listApplications(userId: string): Promise<ApplicationCard[]> {
   return getDb()
@@ -34,6 +37,13 @@ export async function listApplications(userId: string): Promise<ApplicationCard[
       roleTitle: applications.roleTitle,
       status: applications.status,
       appliedDate: applications.appliedDate,
+      // Not updated_at, which also changes when the notes do.
+      // Table names are written out: without a join, Drizzle leaves them off the columns, and
+      // "id" would then be the event's.
+      stageSince: sql`coalesce(
+        (SELECT max(${applicationEvents}."created_at") FROM ${applicationEvents}
+          WHERE ${applicationEvents}."application_id" = ${applications}."id"),
+        ${applications}."created_at")`.mapWith(applications.createdAt),
     })
     .from(applications)
     .where(eq(applications.userId, userId))

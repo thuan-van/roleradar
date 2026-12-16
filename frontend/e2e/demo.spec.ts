@@ -23,7 +23,7 @@ test("the demo account shows every part of the app", async ({ page }) => {
   // As in the README.
   await page.goto("/login");
   await submit(page, "Log in", "demo@roleradar.example", "roleradar-demo");
-  await expect(page).toHaveURL("/dashboard");
+  await expect(page).toHaveURL("/applications");
   for (const stage of ["Saved", "Applied", "OA", "Interview", "Offer", "Rejected"]) {
     const column = page.getByRole("region", { name: stage });
     await expect(column.getByRole("listitem").first()).toBeVisible();

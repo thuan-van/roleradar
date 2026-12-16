@@ -190,8 +190,9 @@ test("every stage has applications, with a history that adds up", async () => {
   const list = await listApplications(id);
   expect(new Set(list.map(({ status }) => status))).toEqual(new Set(APPLICATION_STATUSES));
 
-  for (const { id: applicationId } of list) {
+  for (const { id: applicationId, stageSince } of list) {
     const { events, ...application } = (await getApplication(id, applicationId))!;
+    expect(stageSince).toEqual(events.at(-1)!.createdAt);
     expect(events[0]).toMatchObject({ fromStatus: null, createdAt: application.createdAt });
     expect(events.at(-1)).toMatchObject({
       toStatus: application.status,

@@ -14,7 +14,7 @@ export async function submit(page: Page, button: "Sign up" | "Log in", email: st
 export async function signUp(page: Page, email: string) {
   await page.goto("/signup");
   await submit(page, "Sign up", email);
-  await expect(page).toHaveURL("/dashboard");
+  await expect(page).toHaveURL("/applications");
 }
 
 /** A real PDF, printed by Chromium. */

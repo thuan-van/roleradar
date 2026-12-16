@@ -59,7 +59,7 @@ export default async function Home() {
 
         <div className="mt-8 flex flex-wrap gap-3">
           {userId ? (
-            <Link href={inDemo ? "/jobs" : "/dashboard"} className={PRIMARY}>
+            <Link href={inDemo ? "/jobs" : "/applications"} className={PRIMARY}>
               {inDemo ? "Back to the demo" : "Open RoleRadar"}
             </Link>
           ) : (

@@ -13,3 +13,15 @@ export function timeAgo(date: Date, now = Date.now()): string {
   if (count < 60) return `${days(count)} ago`;
   return `${Math.floor(count / 30)} months ago`;
 }
+
+/** "Dec 13" for 2026-12-13, with the year if it isn't this one. */
+export function shortDate(date: string, now = new Date()): string {
+  const year = date.startsWith(String(now.getUTCFullYear())) ? undefined : "numeric";
+  // A calendar date has no time zone. UTC on both sides keeps it the same day.
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year,
+    timeZone: "UTC",
+  });
+}

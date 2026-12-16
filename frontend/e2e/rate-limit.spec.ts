@@ -44,7 +44,7 @@ test("5 wrong passwords block an email, whether or not it has an account", async
   const other = await elsewhere.newPage();
   await other.goto("/login");
   await submit(other, "Log in", "limited@example.com");
-  await expect(other).toHaveURL("/dashboard");
+  await expect(other).toHaveURL("/applications");
   await elsewhere.close();
 });
 

@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
 
 export default async function AuthLayout({ children }: { children: React.ReactNode }) {
   // Checks the database, not just the cookie: otherwise a deleted user's old cookie would
-  // bounce between /login and /dashboard forever.
-  if (await getCurrentUser()) redirect("/dashboard");
+  // bounce between /login and /applications forever.
+  if (await getCurrentUser()) redirect("/applications");
 
   return (
     <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-6 py-16">

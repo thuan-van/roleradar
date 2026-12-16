@@ -11,7 +11,7 @@ test.afterAll(() => sql.end());
 
 test("sign up, confirm identity with the backend, log out, log back in", async ({ page }) => {
   await signUp(page, "Ada@Example.com");
-  await expect(page.getByText("Signed in as ada@example.com")).toBeVisible();
+  await expect(page.getByTitle("Signed in as ada@example.com")).toBeVisible();
   await page.goto("/status");
   await expect(page.getByText("All systems operational")).toBeVisible();
   await expect(page.getByText("Identity confirmed by the backend")).toBeVisible();
@@ -26,15 +26,15 @@ test("sign up, confirm identity with the backend, log out, log back in", async (
   }
 
   await page.goto("/login");
-  await expect(page).toHaveURL("/dashboard");
+  await expect(page).toHaveURL("/applications");
 
   await page.getByRole("button", { name: "Log out" }).click();
   await expect(page).toHaveURL("/login");
-  await page.goto("/dashboard");
+  await page.goto("/applications");
   await expect(page).toHaveURL("/login");
 
   await submit(page, "Log in", "ADA@example.com");
-  await expect(page).toHaveURL("/dashboard");
+  await expect(page).toHaveURL("/applications");
 });
 
 test("failed logins look the same whether or not the email exists", async ({ page }) => {
@@ -65,7 +65,7 @@ test("a deleted user's session stops working", async ({ page }) => {
   await signUp(page, "temp@example.com");
   await sql`DELETE FROM users WHERE email = 'temp@example.com'`;
 
-  await page.goto("/dashboard");
+  await page.goto("/applications");
   await expect(page).toHaveURL("/login");
   await expect(page.getByRole("heading", { name: "Log in" })).toBeVisible();
 });

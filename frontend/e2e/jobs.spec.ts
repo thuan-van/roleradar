@@ -110,7 +110,7 @@ test("follow companies, filter postings, save one and score it", async ({ page, 
   await expect(page).toHaveURL(report);
   await page.getByRole("link", { name: "Software Engineer, New Grad at Stripe" }).click();
   await expect(page.getByText("Added as Saved")).toBeVisible();
-  await page.goto("/dashboard");
+  await page.goto("/applications");
   await expect(page.getByRole("link", { name: "Software Engineer, New Grad" })).toHaveCount(1);
 });
 

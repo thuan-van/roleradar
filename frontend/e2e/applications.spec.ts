@@ -11,7 +11,7 @@ async function addApplication(page: Page) {
   await page.getByLabel("Company").fill("Acme");
   await page.getByLabel("Role").fill("Backend Engineer");
   await page.getByRole("button", { name: "Add application" }).click();
-  await expect(page).toHaveURL("/dashboard");
+  await expect(page).toHaveURL("/applications");
 }
 
 // 11pm on Dec 15 in New York, when it is already Dec 16 in UTC.
@@ -26,7 +26,7 @@ test.describe("late evening in New York", () => {
     await expect(column(page, "Saved").getByText("Backend Engineer").first()).toBeVisible();
 
     await cardStatus(page).selectOption("applied");
-    await expect(column(page, "Applied").getByText("Applied 2026-12-15")).toBeVisible();
+    await expect(column(page, "Applied").getByText("Applied Dec 15")).toBeVisible();
     await cardStatus(page).selectOption("interview");
     await expect(column(page, "Interview").getByRole("link")).toHaveText("Backend Engineer");
     await page.reload();
@@ -50,9 +50,31 @@ test.describe("late evening in New York", () => {
 
     page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Delete application" }).click();
-    await expect(page).toHaveURL("/dashboard");
+    await expect(page).toHaveURL("/applications");
     await expect(page.getByText("No applications yet")).toBeVisible();
   });
+});
+
+test("an application without an answer is marked, and the old address still works", async ({ page }) => {
+  await signUp(page, "silence@example.com");
+  for (const [company, days] of [["Quiet", 20], ["Recent", 3]] as const) {
+    await page.goto("/applications/new");
+    await page.getByLabel("Company").fill(company);
+    await page.getByLabel("Role").fill("SWE");
+    await page.getByLabel("Status").selectOption("applied");
+    const date = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    await page.getByLabel("Applied date").fill(date);
+    await page.getByRole("button", { name: "Add application" }).click();
+    await expect(page).toHaveURL("/applications");
+  }
+  await page.goto("/dashboard");
+  await expect(page).toHaveURL("/applications");
+  await expect(page.getByText("2 in total · 1 to follow up")).toBeVisible();
+  const card = (name: string) => column(page, "Applied").getByRole("listitem").filter({ hasText: name });
+  await expect(card("Quiet")).toContainText("No reply in 20 days");
+  await expect(card("Recent")).not.toContainText("No reply");
+  await page.getByLabel("Status of SWE at Quiet").selectOption("interview");
+  await expect(page.getByText("No reply in")).toHaveCount(0);
 });
 
 test("a rejected form keeps what was typed, and moving keeps unsaved edits", async ({ page }) => {

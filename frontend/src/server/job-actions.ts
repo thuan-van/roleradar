@@ -63,7 +63,7 @@ export async function markAppliedAction(
     logFailure("Marking a posting as applied", error);
     return { error: UNEXPECTED };
   }
-  revalidatePath("/dashboard");
+  revalidatePath("/applications");
   revalidatePath("/jobs", "layout");
   return {};
 }

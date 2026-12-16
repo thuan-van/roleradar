@@ -65,8 +65,8 @@ export async function createApplicationAction(
     logFailure("Creating application", error);
     return { error: UNEXPECTED };
   }
-  revalidatePath("/dashboard");
-  redirect("/dashboard");
+  revalidatePath("/applications");
+  redirect("/applications");
 }
 
 /** Adds an ingested posting to the pipeline. Doing it twice returns the same application. */
@@ -84,7 +84,7 @@ export async function saveJobAction(jobId: string): Promise<{ id: string } | { e
     return { error: UNEXPECTED };
   }
   if (!id) return { error: POSTING_NOT_FOUND };
-  revalidatePath("/dashboard");
+  revalidatePath("/applications");
   revalidatePath("/jobs", "layout");
   return { id };
 }
@@ -108,7 +108,7 @@ export async function updateApplicationAction(
     logFailure("Updating application", error);
     return { error: UNEXPECTED };
   }
-  revalidatePath("/dashboard");
+  revalidatePath("/applications");
   revalidatePath(`/applications/${id.data}`);
   return { saved: true };
 }
@@ -130,7 +130,7 @@ export async function moveApplicationAction(input: {
     logFailure("Moving application", error);
     return { error: UNEXPECTED };
   }
-  revalidatePath("/dashboard");
+  revalidatePath("/applications");
   revalidatePath(`/applications/${id}`);
   return {};
 }
@@ -148,6 +148,6 @@ export async function deleteApplicationAction(id: string): Promise<ActionResult>
     logFailure("Deleting application", error);
     return { error: UNEXPECTED };
   }
-  revalidatePath("/dashboard");
-  redirect("/dashboard");
+  revalidatePath("/applications");
+  redirect("/applications");
 }

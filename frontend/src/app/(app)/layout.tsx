@@ -33,8 +33,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 <Link href="/" className="font-semibold text-neutral-900">
                   RoleRadar
                 </Link>
-                <Link href="/dashboard" className="text-neutral-600 hover:text-neutral-900">
-                  Dashboard
+                <Link href="/applications" className="text-neutral-600 hover:text-neutral-900">
+                  Applications
                 </Link>
                 <Link href="/jobs" className="text-neutral-600 hover:text-neutral-900">
                   Jobs
@@ -49,6 +49,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               <form action={logOut}>
                 <button
                   type="submit"
+                  title={`Signed in as ${user?.email ?? user?.name ?? "GitHub user"}`}
                   className="text-sm whitespace-nowrap text-neutral-600 hover:text-neutral-900"
                 >
                   Log out

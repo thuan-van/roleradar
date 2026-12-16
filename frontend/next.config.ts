@@ -10,6 +10,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // The board's old address, for bookmarks.
+  redirects: async () => [{ source: "/dashboard", destination: "/applications", permanent: true }],
   headers: async () => [{ source: "/:path*", headers: securityHeaders }],
   experimental: {
     // Server actions accept 1 MB by default. Resumes can be 4 MB (MAX_UPLOAD_BYTES in

@@ -21,7 +21,7 @@ import { clearLoginAttempts, takeSignUpAttempt } from "./rate-limit";
 export type AuthFormState = { error?: string; email?: string };
 
 // Always the same destination: there is no redirect parameter to abuse.
-const AFTER_LOGIN = "/dashboard";
+const AFTER_LOGIN = "/applications";
 const INVALID_LOGIN = "Invalid email or password";
 const UNEXPECTED = "Something went wrong. Please try again.";
 
