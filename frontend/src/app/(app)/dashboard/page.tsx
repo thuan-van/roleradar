@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Suspense } from "react";
+import { after } from "next/server";
 
 import { APPLICATION_STATUSES, STATUS_LABELS } from "@/lib/applications/status";
 import { type ApplicationCard, listApplications } from "@/server/applications";
-import { backendFetch, wakeBackend } from "@/server/backend-client";
+import { isReadOnly } from "@/lib/demo";
+import { wakeBackend } from "@/server/backend-client";
 import { requireUser } from "@/server/current-user";
 
 import { StatusSelect } from "../status-select";
@@ -13,29 +14,6 @@ export const metadata: Metadata = { title: "Dashboard · RoleRadar" };
 
 /** Seconds. Waiting for FastAPI to wake (WAKE_MS in backend-client.ts), then the work itself. */
 export const maxDuration = 150;
-
-/** The user id FastAPI read from our signed token, or null if it couldn't confirm one. */
-async function fetchBackendUserId(): Promise<string | null> {
-  if (!(await wakeBackend())) return null;
-  try {
-    const res = await backendFetch("/api/v1/me");
-    if (!res.ok) return null;
-    const body: { user_id?: unknown } = await res.json();
-    return typeof body.user_id === "string" ? body.user_id : null;
-  } catch (error) {
-    console.error("Backend identity check failed:", error instanceof Error ? error.name : error);
-    return null;
-  }
-}
-
-async function BackendIdentity({ userId }: { userId: string }) {
-  const confirmed = (await fetchBackendUserId()) === userId;
-  return (
-    <p className={`text-xs ${confirmed ? "text-emerald-700" : "text-amber-700"}`}>
-      {confirmed ? "Identity confirmed by the backend" : "The backend could not confirm your identity"}
-    </p>
-  );
-}
 
 function Card({ application }: { application: ApplicationCard }) {
   const { id, company, roleTitle, status, appliedDate } = application;
@@ -59,6 +37,8 @@ function Card({ application }: { application: ApplicationCard }) {
 export default async function DashboardPage() {
   const user = await requireUser();
   const applications = await listApplications(user.id);
+  // A head start, so FastAPI is awake by the time they score a job. The demo never needs it.
+  if (!isReadOnly(user.id)) after(() => wakeBackend());
 
   return (
     <main className="mx-auto max-w-7xl px-6 py-10">
@@ -110,13 +90,6 @@ export default async function DashboardPage() {
           })}
         </div>
       )}
-
-      <div className="mt-6 min-h-4">
-        {/* Loads separately, so a slow or stopped backend never holds up the board. */}
-        <Suspense fallback={null}>
-          <BackendIdentity userId={user.id} />
-        </Suspense>
-      </div>
     </main>
   );
 }

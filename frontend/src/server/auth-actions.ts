@@ -2,6 +2,7 @@
 
 import { AuthError } from "next-auth";
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 
 import { RateLimitedSignin, signIn, signOut } from "@/auth";
 import { getDb, schema } from "@/db";
@@ -13,6 +14,7 @@ import {
 } from "@/lib/auth/messages";
 import { hashPassword } from "@/lib/auth/password";
 import { credentialsSchema } from "@/lib/auth/validation";
+import { isPublicDemo } from "@/lib/demo";
 
 import { clearLoginAttempts, takeSignUpAttempt } from "./rate-limit";
 
@@ -88,6 +90,24 @@ export async function signUp(_state: AuthFormState, formData: FormData): Promise
 
 export async function logInWithGitHub(): Promise<void> {
   await signIn("github", { redirectTo: AFTER_LOGIN });
+}
+
+/** Opens the public demo, or explains on the login page why it can't. */
+export async function startDemo(): Promise<void> {
+  const unavailable = "/login?error=demo";
+  if (!isPublicDemo()) redirect(unavailable);
+  try {
+    await signIn("demo", { redirectTo: "/jobs" });
+  } catch (error) {
+    // Nobody has run `pnpm db:seed` there. Next.js redirects by throwing, so pass the rest on.
+    if (error instanceof AuthError) redirect(unavailable);
+    throw error;
+  }
+}
+
+/** The sign-up page sends anyone who's logged in to the app, so this logs out of the demo first. */
+export async function leaveDemoToSignUp(): Promise<void> {
+  await signOut({ redirectTo: "/signup" });
 }
 
 export async function logOut(): Promise<void> {

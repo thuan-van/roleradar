@@ -3,8 +3,10 @@
 import { useState, useTransition } from "react";
 
 import { deleteMatchReportAction } from "@/server/match-actions";
+import { useReadOnly } from "../../read-only";
 
 export function DeleteReportButton({ id }: { id: string }) {
+  const readOnly = useReadOnly();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string>();
 
@@ -21,7 +23,7 @@ export function DeleteReportButton({ id }: { id: string }) {
       <button
         type="button"
         onClick={remove}
-        disabled={pending}
+        disabled={pending || readOnly}
         className="text-sm text-red-700 hover:underline disabled:opacity-60"
       >
         Delete report

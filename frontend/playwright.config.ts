@@ -6,6 +6,9 @@ import { CRON_SECRET, E2E_DATABASE_URL } from "./e2e/env";
 
 // Separate ports and throwaway secrets, so this never touches running dev servers or real config.
 const WEB_URL = "http://localhost:3200";
+/** The public demo, with no FastAPI behind it: the demo must never need it. */
+const DEMO_URL = "http://localhost:3201";
+const NO_API_URL = "http://localhost:8299";
 const API_URL = "http://localhost:8200";
 const FAKE_ANTHROPIC_URL = "http://localhost:8300";
 const FAKE_JOB_BOARDS_URL = "http://localhost:8400";
@@ -13,6 +16,19 @@ const INTERNAL_JWT_SECRET = "e2e-only-internal-secret-not-used-anywhere-else";
 
 const venvPython = "../backend/.venv/bin/python";
 const python = existsSync(venvPython) ? ".venv/bin/python" : "python";
+
+const WEB_ENV = {
+  DATABASE_URL: E2E_DATABASE_URL,
+  AUTH_SECRET: "e2e-only-auth-secret-not-used-anywhere-else",
+  AUTH_TRUST_HOST: "true",
+  INTERNAL_JWT_SECRET,
+  CRON_SECRET,
+  // Each test sends its own address, so they don't use up each other's. See e2e/test.ts.
+  TRUSTED_IP_HEADER: "x-real-ip",
+  // Blank, so keys in a developer's .env.local don't turn GitHub login on.
+  AUTH_GITHUB_ID: "",
+  AUTH_GITHUB_SECRET: "",
+};
 
 export default defineConfig({
   testDir: "./e2e",
@@ -51,19 +67,12 @@ export default defineConfig({
       // Runs the production build: `pnpm build` first.
       command: "node_modules/.bin/next start -p 3200",
       url: `${WEB_URL}/login`,
-      env: {
-        DATABASE_URL: E2E_DATABASE_URL,
-        BACKEND_URL: API_URL,
-        AUTH_SECRET: "e2e-only-auth-secret-not-used-anywhere-else",
-        AUTH_TRUST_HOST: "true",
-        INTERNAL_JWT_SECRET,
-        CRON_SECRET,
-        // Each test sends its own address, so they don't use up each other's. See e2e/test.ts.
-        TRUSTED_IP_HEADER: "x-real-ip",
-        // Blank, so keys in a developer's .env.local don't turn GitHub login on.
-        AUTH_GITHUB_ID: "",
-        AUTH_GITHUB_SECRET: "",
-      },
+      env: { ...WEB_ENV, BACKEND_URL: API_URL, PUBLIC_DEMO: "" },
+    },
+    {
+      command: "node_modules/.bin/next start -p 3201",
+      url: `${DEMO_URL}/login`,
+      env: { ...WEB_ENV, BACKEND_URL: NO_API_URL, PUBLIC_DEMO: "1" },
     },
   ],
 });

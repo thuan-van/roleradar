@@ -12,6 +12,8 @@ test.afterAll(() => sql.end());
 test("sign up, confirm identity with the backend, log out, log back in", async ({ page }) => {
   await signUp(page, "Ada@Example.com");
   await expect(page.getByText("Signed in as ada@example.com")).toBeVisible();
+  await page.goto("/status");
+  await expect(page.getByText("All systems operational")).toBeVisible();
   await expect(page.getByText("Identity confirmed by the backend")).toBeVisible();
 
   // The password is stored hashed, and the hash never reaches the browser.

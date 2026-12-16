@@ -1,148 +1,109 @@
 import Link from "next/link";
 
 import { auth } from "@/auth";
-import { getSystemHealth, type ServiceHealth } from "@/lib/health";
+import { isPublicDemo, isReadOnly } from "@/lib/demo";
+import { leaveDemoToSignUp, startDemo } from "@/server/auth-actions";
 
 export const dynamic = "force-dynamic";
 
-const BADGE_STYLES: Record<ServiceHealth["status"], { label: string; pill: string; dot: string }> = {
-  ok: {
-    label: "Operational",
-    pill: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-    dot: "bg-emerald-500",
-  },
-  degraded: {
-    label: "Degraded",
-    pill: "bg-amber-50 text-amber-800 ring-amber-200",
-    dot: "bg-amber-500",
-  },
-  down: {
-    label: "Down",
-    pill: "bg-red-50 text-red-700 ring-red-200",
-    dot: "bg-red-500",
-  },
-};
+const REPOSITORY = "https://github.com/thuan-van/roleradar";
+const PRIMARY =
+  "inline-block rounded-lg bg-neutral-900 px-5 py-2.5 font-medium text-white hover:bg-neutral-700";
+const SECONDARY =
+  "inline-block rounded-lg border border-neutral-300 bg-white px-5 py-2.5 font-medium text-neutral-900 hover:bg-neutral-100";
 
-function StatusBadge({ status }: { status: ServiceHealth["status"] }) {
-  const style = BADGE_STYLES[status];
-  return (
-    <span
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ${style.pill}`}
-    >
-      <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
-      {style.label}
-    </span>
-  );
-}
+const POINTS = [
+  {
+    title: "Scores you can check",
+    text: "Every posting gets a 0–100 match against your resume, with the skills you have, the ones you're missing and every point taken off. Fixed rules, so the same text always gets the same score.",
+  },
+  {
+    title: "AI that can't invent",
+    text: "Claude suggests clearer wording for your resume bullets. Code then drops any suggestion that adds a skill, number or name the original bullet doesn't have.",
+  },
+  {
+    title: "From posting to offer",
+    text: "Follow companies on Greenhouse and Lever, see early-career engineering roles first, and track each application from saved to offer.",
+  },
+];
 
-function ServiceRow({
-  name,
-  description,
-  health,
-  details = [],
-}: {
-  name: string;
-  description: string;
-  health: ServiceHealth;
-  details?: (string | undefined)[];
-}) {
-  return (
-    <li className="flex items-start justify-between gap-4 py-4">
-      <div>
-        <p className="font-medium text-neutral-900">{name}</p>
-        <p className="text-sm text-neutral-500">{description}</p>
-        <p className="mt-1 font-mono text-xs text-neutral-400">
-          {[
-            health.version && `v${health.version}`,
-            health.latencyMs !== undefined && `${health.latencyMs} ms`,
-            ...details,
-            health.error,
-          ]
-            .filter(Boolean)
-            .join(" · ") || " "}
-        </p>
-      </div>
-      <StatusBadge status={health.status} />
-    </li>
-  );
-}
-
+/** Must not wait for FastAPI or the database: it's the first thing a visitor sees. */
 export default async function Home() {
-  // Only the cookie is checked here, not the database, so this page still renders (and reports
-  // the outage) when the database is down.
-  const [health, session] = await Promise.all([getSystemHealth(), auth()]);
-  const signedIn = Boolean(session?.user?.id);
-  const { frontend, database, backend } = health.services;
-  const allOk = health.status === "ok";
+  const userId = (await auth())?.user?.id;
+  const inDemo = userId !== undefined && isReadOnly(userId);
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-2xl flex-col justify-center px-6 py-16">
-      <h1 className="text-3xl font-semibold tracking-tight text-neutral-900">
-        RoleRadar
-      </h1>
-      <p className="mt-2 text-neutral-600">
-        Job application tracker and resume matcher for new-grad engineers.
-      </p>
-
-      <nav className="mt-6 flex gap-3 text-sm font-medium">
-        {signedIn ? (
-          <Link href="/dashboard" className="rounded-lg bg-neutral-900 px-4 py-2 text-white">
-            Go to dashboard
-          </Link>
-        ) : (
-          <>
-            <Link href="/signup" className="rounded-lg bg-neutral-900 px-4 py-2 text-white">
-              Sign up
-            </Link>
-            <Link
-              href="/login"
-              className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-neutral-900"
-            >
+    <div className="flex min-h-screen flex-col">
+      <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-6 py-5 text-sm">
+        <span className="font-semibold text-neutral-900">RoleRadar</span>
+        <nav className="flex items-center gap-5 text-neutral-600">
+          <a href={REPOSITORY} className="hover:text-neutral-900">
+            GitHub
+          </a>
+          {!userId && (
+            <Link href="/login" className="hover:text-neutral-900">
               Log in
             </Link>
-          </>
-        )}
-      </nav>
+          )}
+        </nav>
+      </header>
 
-      <section className="mt-10 rounded-xl border border-neutral-200 bg-white px-6 shadow-sm">
-        <div className="flex items-center justify-between border-b border-neutral-100 py-4">
-          <h2 className="font-semibold text-neutral-900">System status</h2>
-          <span
-            className={`text-sm font-medium ${allOk ? "text-emerald-700" : "text-amber-700"}`}
-          >
-            {allOk ? "All systems operational" : "Degraded"}
-          </span>
+      <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-14 sm:py-20">
+        <h1 className="max-w-2xl text-4xl font-semibold tracking-tight text-neutral-900 sm:text-5xl">
+          Find the new-grad roles that fit your resume
+        </h1>
+        <p className="mt-5 max-w-2xl text-lg text-neutral-600">
+          RoleRadar collects engineering jobs from the companies you follow, scores each one against
+          your resume, shows why, and tracks your applications.
+        </p>
+
+        <div className="mt-8 flex flex-wrap gap-3">
+          {userId ? (
+            <Link href={inDemo ? "/jobs" : "/dashboard"} className={PRIMARY}>
+              {inDemo ? "Back to the demo" : "Open RoleRadar"}
+            </Link>
+          ) : (
+            isPublicDemo() && (
+              <form action={startDemo}>
+                <button type="submit" className={PRIMARY}>
+                  Try the live demo
+                </button>
+              </form>
+            )
+          )}
+          {inDemo && (
+            <form action={leaveDemoToSignUp}>
+              <button type="submit" className={SECONDARY}>
+                Sign up
+              </button>
+            </form>
+          )}
+          {!userId && (
+            <Link href="/signup" className={isPublicDemo() ? SECONDARY : PRIMARY}>
+              Sign up
+            </Link>
+          )}
         </div>
-        <ul className="divide-y divide-neutral-100">
-          <ServiceRow
-            name="Frontend"
-            description="Next.js app: UI, auth, application tracker"
-            health={frontend}
-          />
-          <ServiceRow
-            name="Database"
-            description="PostgreSQL, queried by the Next.js server"
-            health={database}
-          />
-          <ServiceRow
-            name="Backend"
-            description="FastAPI service: matching + ingestion. Sleeps when idle, and takes about a minute to wake."
-            health={backend}
-            details={[backend.database && `DB: ${backend.database}`]}
-          />
-        </ul>
-      </section>
+        {!userId && isPublicDemo() && (
+          <p className="mt-3 text-sm text-neutral-500">No account needed. The demo data is made up.</p>
+        )}
 
-      <p className="mt-4 text-xs text-neutral-400">
-        Checked at {new Date(health.checkedAt).toLocaleString("en-US", { timeZone: "UTC" })} UTC ·{" "}
-        <a href="/api/health" className="underline hover:text-neutral-600">
-          JSON
-        </a>{" "}
-        ·{" "}
-        <Link href="/" prefetch={false} className="underline hover:text-neutral-600">
-          Refresh
+        <ul className="mt-16 grid gap-8 sm:grid-cols-3">
+          {POINTS.map(({ title, text }) => (
+            <li key={title}>
+              <h2 className="font-semibold text-neutral-900">{title}</h2>
+              <p className="mt-2 text-sm leading-relaxed text-neutral-600">{text}</p>
+            </li>
+          ))}
+        </ul>
+      </main>
+
+      <footer className="mx-auto flex w-full max-w-5xl flex-wrap justify-between gap-3 border-t border-neutral-200 px-6 py-6 text-sm text-neutral-500">
+        <span>Next.js, FastAPI and PostgreSQL</span>
+        <Link href="/status" className="hover:text-neutral-900">
+          System status
         </Link>
-      </p>
-    </main>
+      </footer>
+    </div>
   );
 }

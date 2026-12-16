@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 
+import { isReadOnly } from "@/lib/demo";
 import type { MatchBreakdown } from "@/lib/matching/report";
 import {
   OFF,
@@ -75,9 +76,17 @@ export async function Suggestions({
         </>
       )}
 
-      <Suspense fallback={<p className="mt-4 text-sm text-neutral-500">Loading…</p>}>
-        <Controls reportId={reportId} hasSaved={suggestions.length > 0} />
-      </Suspense>
+      {isReadOnly(userId) ? (
+        suggestions.length === 0 && (
+          <p className="mt-4 text-sm text-neutral-500">
+            The demo has suggestions for one report: Software Engineer, New Grad.
+          </p>
+        )
+      ) : (
+        <Suspense fallback={<p className="mt-4 text-sm text-neutral-500">Loading…</p>}>
+          <Controls reportId={reportId} hasSaved={suggestions.length > 0} />
+        </Suspense>
+      )}
     </section>
   );
 }

@@ -613,6 +613,207 @@
       ],
       "few_skills": false,
       "adjustments": []
+    },
+    "health-fullstack": {
+      "skills": {
+        "points": 75.0,
+        "weight": 87.5
+      },
+      "keywords": {
+        "points": 0.0,
+        "weight": 0.0
+      },
+      "role": {
+        "points": 12.5,
+        "weight": 12.5
+      },
+      "matched_skills": [
+        {
+          "any_of": [
+            "React"
+          ],
+          "preferred": false,
+          "matched_by": "React"
+        },
+        {
+          "any_of": [
+            "TypeScript"
+          ],
+          "preferred": false,
+          "matched_by": "TypeScript"
+        },
+        {
+          "any_of": [
+            "Node.js"
+          ],
+          "preferred": false,
+          "matched_by": "Node.js"
+        },
+        {
+          "any_of": [
+            "PostgreSQL"
+          ],
+          "preferred": false,
+          "matched_by": "PostgreSQL"
+        },
+        {
+          "any_of": [
+            "SQL"
+          ],
+          "preferred": false,
+          "matched_by": "SQL"
+        },
+        {
+          "any_of": [
+            "Next.js"
+          ],
+          "preferred": true,
+          "matched_by": "Next.js"
+        },
+        {
+          "any_of": [
+            "Docker"
+          ],
+          "preferred": true,
+          "matched_by": "Docker"
+        }
+      ],
+      "missing_skills": [
+        {
+          "any_of": [
+            "Jest",
+            "Vitest"
+          ],
+          "preferred": false,
+          "matched_by": null
+        }
+      ],
+      "matched_keywords": [],
+      "missing_keywords": [],
+      "job_roles": [
+        "full_stack"
+      ],
+      "few_skills": false,
+      "adjustments": []
+    },
+    "health-intern": {
+      "skills": {
+        "points": 87.5,
+        "weight": 100.0
+      },
+      "keywords": {
+        "points": 0.0,
+        "weight": 0.0
+      },
+      "role": {
+        "points": 0.0,
+        "weight": 0.0
+      },
+      "matched_skills": [
+        {
+          "any_of": [
+            "Data Structures"
+          ],
+          "preferred": false,
+          "matched_by": "Data Structures"
+        },
+        {
+          "any_of": [
+            "Python",
+            "Java",
+            "TypeScript"
+          ],
+          "preferred": false,
+          "matched_by": "Python"
+        },
+        {
+          "any_of": [
+            "Git"
+          ],
+          "preferred": false,
+          "matched_by": "Git"
+        },
+        {
+          "any_of": [
+            "React"
+          ],
+          "preferred": true,
+          "matched_by": "React"
+        }
+      ],
+      "missing_skills": [
+        {
+          "any_of": [
+            "Django"
+          ],
+          "preferred": true,
+          "matched_by": null
+        }
+      ],
+      "matched_keywords": [],
+      "missing_keywords": [],
+      "job_roles": [],
+      "few_skills": false,
+      "adjustments": []
+    },
+    "games-tools": {
+      "skills": {
+        "points": 87.5,
+        "weight": 100.0
+      },
+      "keywords": {
+        "points": 0.0,
+        "weight": 0.0
+      },
+      "role": {
+        "points": 0.0,
+        "weight": 0.0
+      },
+      "matched_skills": [
+        {
+          "any_of": [
+            "Python"
+          ],
+          "preferred": false,
+          "matched_by": "Python"
+        },
+        {
+          "any_of": [
+            "React",
+            "Vue"
+          ],
+          "preferred": false,
+          "matched_by": "React"
+        },
+        {
+          "any_of": [
+            "REST APIs"
+          ],
+          "preferred": false,
+          "matched_by": "REST APIs"
+        },
+        {
+          "any_of": [
+            "Docker"
+          ],
+          "preferred": true,
+          "matched_by": "Docker"
+        }
+      ],
+      "missing_skills": [
+        {
+          "any_of": [
+            "C#"
+          ],
+          "preferred": true,
+          "matched_by": null
+        }
+      ],
+      "matched_keywords": [],
+      "missing_keywords": [],
+      "job_roles": [],
+      "few_skills": false,
+      "adjustments": []
     }
   },
   "suggestions": [

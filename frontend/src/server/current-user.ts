@@ -6,6 +6,7 @@ import { cache } from "react";
 
 import { auth } from "@/auth";
 import { getDb, schema } from "@/db";
+import { isReadOnly, READ_ONLY } from "@/lib/demo";
 
 export type CurrentUser = { id: string; name: string | null; email: string | null };
 
@@ -26,9 +27,18 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   return user ?? null;
 });
 
-/** Call this in every protected page, server action and route handler. */
+/** Call this in every protected page. Anything that changes data needs requireEditor(). */
 export async function requireUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   return user;
+}
+
+/**
+ * Call this in every server action that changes data or costs money. The public demo account gets
+ * an error to return instead of a user.
+ */
+export async function requireEditor(): Promise<CurrentUser | { error: string }> {
+  const user = await requireUser();
+  return isReadOnly(user.id) ? { error: READ_ONLY } : user;
 }

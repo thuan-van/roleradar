@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 
 import { SOURCE_LABELS } from "@/lib/boards/input";
+import { isDemoUrl } from "@/lib/jobs/demo-posting";
 import { requireUser } from "@/server/current-user";
 import { getJob } from "@/server/jobs";
 
@@ -38,17 +39,20 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
       <p className="mt-1 text-sm text-neutral-500">
         {job.postedAt && (
           <>
-            Posted <LocalTime iso={job.postedAt.toISOString()} /> ·{" "}
+            Posted <LocalTime iso={job.postedAt.toISOString()} />
           </>
         )}
-        <a
-          href={job.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="underline hover:text-neutral-900"
-        >
-          View original on {SOURCE_LABELS[job.source]}
-        </a>
+        {job.postedAt && !isDemoUrl(job.url) && " · "}
+        {!isDemoUrl(job.url) && (
+          <a
+            href={job.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline hover:text-neutral-900"
+          >
+            View original on {SOURCE_LABELS[job.source]}
+          </a>
+        )}
       </p>
       {job.closedAt && (
         <p className="mt-6 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">

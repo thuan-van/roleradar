@@ -14,7 +14,7 @@ import {
   trackStoredBoard,
   untrackBoard,
 } from "@/server/boards";
-import { requireUser } from "@/server/current-user";
+import { requireEditor } from "@/server/current-user";
 import { logFailure } from "@/server/log-failure";
 
 /*
@@ -71,7 +71,8 @@ export async function addBoardAction(input: {
   board: string;
   source?: string;
 }): Promise<BoardActionResult> {
-  const user = await requireUser();
+  const user = await requireEditor();
+  if ("error" in user) return user;
   const ref = parseBoard(input?.board, input?.source);
   if ("error" in ref) return ref;
 
@@ -99,7 +100,8 @@ export async function addBoardAction(input: {
 }
 
 export async function syncBoardAction(id: string): Promise<BoardActionResult> {
-  const user = await requireUser();
+  const user = await requireEditor();
+  if ("error" in user) return user;
   const parsed = idSchema.safeParse(id);
   if (!parsed.success) return { status: "failed", error: NOT_FOUND };
 
@@ -115,7 +117,8 @@ export async function syncBoardAction(id: string): Promise<BoardActionResult> {
 }
 
 export async function pauseBoardAction(id: string, paused: boolean): Promise<BoardActionResult> {
-  const user = await requireUser();
+  const user = await requireEditor();
+  if ("error" in user) return user;
   const parsed = idSchema.safeParse(id);
   if (!parsed.success) return { error: NOT_FOUND };
 
@@ -130,7 +133,8 @@ export async function pauseBoardAction(id: string, paused: boolean): Promise<Boa
 }
 
 export async function removeBoardAction(id: string): Promise<BoardActionResult> {
-  const user = await requireUser();
+  const user = await requireEditor();
+  if ("error" in user) return user;
   const parsed = idSchema.safeParse(id);
   if (!parsed.success) return { error: NOT_FOUND };
 

@@ -7,6 +7,7 @@ import { MAX_TITLE_LENGTH, parseJob } from "@/lib/matching/input";
 import { scoreMatchAction } from "@/server/match-actions";
 
 import { WakingNote } from "../waking-note";
+import { useReadOnly } from "../read-only";
 
 const INPUT =
   "mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-neutral-900 outline-none focus:border-neutral-900";
@@ -20,6 +21,7 @@ export function MatchForm({
   selectedId?: string;
 }) {
   const router = useRouter();
+  const readOnly = useReadOnly();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string>();
 
@@ -78,7 +80,7 @@ export function MatchForm({
       </div>
       <button
         type="submit"
-        disabled={pending}
+        disabled={pending || readOnly}
         className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-60"
       >
         {pending ? "Scoring…" : "Score my resume"}

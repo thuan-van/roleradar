@@ -16,7 +16,7 @@ import { countResumes, createResume } from "./resumes";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
-vi.mock("./current-user", () => ({ requireUser: async () => ({ id: "ada" }) }));
+vi.mock("./current-user", () => ({ requireEditor: async () => ({ id: "ada" }) }));
 vi.mock("./backend-client", () => ({ backendFetch: vi.fn(), wakeBackend: vi.fn() }));
 vi.mock("./rate-limit", () => ({ refundUploadAttempt: vi.fn(), takeUploadAttempt: vi.fn() }));
 vi.mock("./resumes", () => ({

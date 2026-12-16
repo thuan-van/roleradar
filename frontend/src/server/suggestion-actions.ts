@@ -20,7 +20,7 @@ import {
   reserveRequest,
   saveSuggestions,
 } from "@/server/bullet-suggestions";
-import { requireUser } from "@/server/current-user";
+import { requireEditor } from "@/server/current-user";
 import { getMatchReport } from "@/server/match-reports";
 import { getResume } from "@/server/resumes";
 
@@ -75,7 +75,8 @@ async function requestSuggestions(payload: object): Promise<Outcome> {
 
 /** Writes and saves suggestions for a report. On any failure, earlier ones are kept. */
 export async function generateSuggestionsAction(reportId: string): Promise<GenerateResult> {
-  const user = await requireUser();
+  const user = await requireEditor();
+  if ("error" in user) return user;
   const id = idSchema.safeParse(reportId);
   if (!id.success) return { error: NOT_FOUND };
 

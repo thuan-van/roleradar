@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
+import { isDemoUrl } from "@/lib/jobs/demo-posting";
 import { saveJobAction } from "@/server/application-actions";
 import { scoreJobAction } from "@/server/match-actions";
 
 import { WakingNote } from "../waking-note";
+import { useReadOnly } from "../read-only";
 
 const BUTTON =
   "rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm text-neutral-900 hover:bg-neutral-100 disabled:opacity-60";
@@ -27,6 +29,7 @@ export function JobActions({
   applicationId: string | null;
   applyUrl: string | null;
 }) {
+  const readOnly = useReadOnly();
   const router = useRouter();
   const [saving, startSaving] = useTransition();
   const [scoring, startScoring] = useTransition();
@@ -59,7 +62,12 @@ export function JobActions({
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
-        {applyUrl && (
+        {applyUrl && isDemoUrl(applyUrl) && (
+          <span className="rounded-lg border border-dashed border-neutral-300 px-3 py-1.5 text-sm text-neutral-500">
+            Demo posting
+          </span>
+        )}
+        {applyUrl && !isDemoUrl(applyUrl) && (
           <a
             href={applyUrl}
             target="_blank"
@@ -82,7 +90,7 @@ export function JobActions({
           <button
             type="button"
             onClick={save}
-            disabled={saving}
+            disabled={saving || readOnly}
             aria-label={`Save: ${title}`}
             className={BUTTON}
           >
@@ -92,7 +100,7 @@ export function JobActions({
         <button
           type="button"
           onClick={score}
-          disabled={scoring}
+          disabled={scoring || readOnly}
           aria-label={`Score my resume: ${title}`}
           className={BUTTON}
         >

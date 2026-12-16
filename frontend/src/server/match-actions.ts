@@ -14,7 +14,7 @@ import {
 import { matchResultSchema } from "@/lib/matching/report";
 import { getApplication } from "@/server/applications";
 import { backendFetch, wakeBackend } from "@/server/backend-client";
-import { requireUser } from "@/server/current-user";
+import { requireEditor } from "@/server/current-user";
 import { getJob } from "@/server/jobs";
 import { countMatchReports, createMatchReport, deleteMatchReport } from "@/server/match-reports";
 import { getActiveResume } from "@/server/resumes";
@@ -100,7 +100,8 @@ async function scoreAndSave(
 export async function scoreMatchAction(
   formData: FormData,
 ): Promise<{ id: string } | { error: string }> {
-  const user = await requireUser();
+  const user = await requireEditor();
+  if ("error" in user) return user;
   const job = parseJob(formData.get("jobDescription"), formData.get("jobTitle"));
   if ("error" in job) return job;
   const requested = formData.get("applicationId");
@@ -133,7 +134,8 @@ export async function scoreMatchAction(
 export async function scoreJobAction(
   jobId: string,
 ): Promise<{ id: string } | { error: string }> {
-  const user = await requireUser();
+  const user = await requireEditor();
+  if ("error" in user) return user;
   const parsed = idSchema.safeParse(jobId);
   if (!parsed.success) return { error: POSTING_NOT_FOUND };
 
@@ -157,7 +159,8 @@ export async function scoreJobAction(
 }
 
 export async function deleteMatchReportAction(id: string): Promise<{ error?: string }> {
-  const user = await requireUser();
+  const user = await requireEditor();
+  if ("error" in user) return user;
   const parsed = idSchema.safeParse(id);
   if (!parsed.success) return { error: REPORT_NOT_FOUND };
 

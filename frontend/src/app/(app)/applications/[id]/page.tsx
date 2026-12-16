@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 
 import { STATUS_LABELS } from "@/lib/applications/status";
 import { applicationIdSchema } from "@/lib/applications/validation";
+import { isDemoUrl } from "@/lib/jobs/demo-posting";
 import { getApplication } from "@/server/applications";
 import { requireUser } from "@/server/current-user";
 import { listMatchReports } from "@/server/match-reports";
@@ -32,7 +33,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             {application.roleTitle}
           </h1>
           <p className="break-words text-neutral-600">{application.company}</p>
-          {application.jobUrl && (
+          {application.jobUrl && !isDemoUrl(application.jobUrl) && (
             <a
               href={application.jobUrl}
               target="_blank"

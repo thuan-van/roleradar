@@ -9,6 +9,7 @@ import {
 } from "@/server/resume-actions";
 
 import { useScoring } from "../scoring";
+import { useReadOnly } from "../read-only";
 
 /** Shows which resume is active, with controls to activate or delete this one. */
 export function ResumeActionsBar({
@@ -21,6 +22,7 @@ export function ResumeActionsBar({
   isActive: boolean;
 }) {
   const { start } = useScoring();
+  const readOnly = useReadOnly();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string>();
 
@@ -47,7 +49,7 @@ export function ResumeActionsBar({
         ) : (
           <button
             type="button"
-            disabled={pending}
+            disabled={pending || readOnly}
             onClick={() => run(activateResumeAction, () => start("early"))}
             aria-label={`Make ${fileName} active`}
             className="text-neutral-700 hover:underline disabled:opacity-60"
@@ -57,7 +59,7 @@ export function ResumeActionsBar({
         )}
         <button
           type="button"
-          disabled={pending}
+          disabled={pending || readOnly}
           onClick={remove}
           aria-label={`Delete ${fileName}`}
           className="text-red-700 hover:underline disabled:opacity-60"

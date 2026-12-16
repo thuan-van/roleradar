@@ -7,6 +7,7 @@ import { addBoardAction, type BoardActionResult } from "@/server/board-actions";
 
 import { useScoring } from "../../scoring";
 import { WakingNote } from "../../waking-note";
+import { useReadOnly } from "../../read-only";
 
 type Preset = BoardRef & { company: string; isFollowed: boolean };
 
@@ -17,6 +18,7 @@ const LABEL = "block text-sm font-medium text-neutral-700";
 /** One at a time: every button waits for the board being added, as the server would insist. */
 export function AddBoards({ presets }: { presets: Preset[] }) {
   const { start } = useScoring();
+  const readOnly = useReadOnly();
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<BoardActionResult>({});
 
@@ -53,7 +55,7 @@ export function AddBoards({ presets }: { presets: Preset[] }) {
             <button
               type="button"
               onClick={() => add(token, source)}
-              disabled={pending || isFollowed}
+              disabled={pending || isFollowed || readOnly}
               aria-label={isFollowed ? `${company}, following` : `Follow ${company}`}
               className="rounded-full border border-neutral-300 bg-white px-3 py-1 text-sm text-neutral-900 hover:bg-neutral-100 disabled:opacity-50"
             >
@@ -103,7 +105,7 @@ export function AddBoards({ presets }: { presets: Preset[] }) {
         </div>
         <button
           type="submit"
-          disabled={pending}
+          disabled={pending || readOnly}
           className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-60"
         >
           Follow

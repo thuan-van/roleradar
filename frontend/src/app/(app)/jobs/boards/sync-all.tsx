@@ -6,11 +6,13 @@ import { type BoardActionResult, syncBoardAction } from "@/server/board-actions"
 
 import { useScoring } from "../../scoring";
 import { WakingNote } from "../../waking-note";
+import { useReadOnly } from "../../read-only";
 
 type Board = { id: string; company: string };
 
 /** Syncs every board, one after another, as the server would insist. Paused ones are left out. */
 export function SyncAll({ boards }: { boards: Board[] }) {
+  const readOnly = useReadOnly();
   const { start } = useScoring();
   const [progress, setProgress] = useState<{ index: number; boards: Board[] }>();
   const [result, setResult] = useState<{ message?: string; error?: string }>({});
@@ -60,7 +62,7 @@ export function SyncAll({ boards }: { boards: Board[] }) {
       <button
         type="button"
         onClick={() => void syncAll()}
-        disabled={Boolean(progress) || boards.length === 0}
+        disabled={Boolean(progress) || boards.length === 0 || readOnly}
         className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-neutral-900 hover:bg-neutral-100 disabled:opacity-60"
       >
         Sync all boards

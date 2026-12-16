@@ -8,7 +8,6 @@
 // The content is in seed/demo.json. Scores come from the real scorer: after changing demo.json,
 // run `python scripts/score_demo_data.py` in backend/.
 
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -16,6 +15,7 @@ import bcrypt from "bcryptjs";
 import { config } from "dotenv";
 import postgres from "postgres";
 
+import { DEMO_USER_ID, demoId as id } from "../src/db/demo-user.mjs";
 import { chooseTarget, LOCAL_PASSWORD } from "./seed/target.mjs";
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
@@ -28,14 +28,7 @@ const scores = read("./seed/scores.json");
 const BCRYPT_COST = 12;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Always the same for the same item, so links to demo pages and the login survive a reset. */
-function id(kind, key) {
-  const hex = createHash("sha256").update(`roleradar-demo:${kind}:${key}`).digest("hex");
-  // Shaped like a random UUID (version 4), which is what the app expects.
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
-}
-
-const USER_ID = id("user", "demo");
+const USER_ID = DEMO_USER_ID;
 const RESUME_ID = id("resume", "demo");
 
 /** Every row to insert, in an order that satisfies the foreign keys. */

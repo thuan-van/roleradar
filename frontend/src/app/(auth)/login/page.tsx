@@ -14,6 +14,7 @@ type Param = string | string[] | undefined;
 function loginErrorMessage(error: Param, code: Param): string | undefined {
   if (!error) return undefined;
   if (code === RATE_LIMITED_CODE) return TOO_MANY_LOGINS;
+  if (error === "demo") return "The demo isn't available right now.";
   return error === "OAuthAccountNotLinked"
     ? "That email already has an account. Log in with your email and password."
     : "Login failed. Please try again.";

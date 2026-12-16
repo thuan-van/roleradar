@@ -19,7 +19,7 @@ import { createResume, deleteResume, getResume } from "./resumes";
 import { generateSuggestionsAction } from "./suggestion-actions";
 
 vi.mock("./backend-client", () => ({ backendFetch: vi.fn(), wakeBackend: vi.fn() }));
-vi.mock("./current-user", () => ({ requireUser: async () => ({ id: "alice" }) }));
+vi.mock("./current-user", () => ({ requireEditor: async () => ({ id: "alice" }) }));
 
 const ALICE = "alice";
 const BOB = "bob";

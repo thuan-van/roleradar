@@ -15,7 +15,7 @@ import {
   UNAVAILABLE,
 } from "@/lib/resumes/upload";
 import { backendFetch, wakeBackend } from "@/server/backend-client";
-import { requireUser } from "@/server/current-user";
+import { requireEditor } from "@/server/current-user";
 import { refundUploadAttempt, takeUploadAttempt } from "@/server/rate-limit";
 import { activateResume, countResumes, createResume, deleteResume } from "@/server/resumes";
 
@@ -58,7 +58,8 @@ async function extractText(file: File): Promise<{ text: string } | { error: stri
 }
 
 export async function uploadResumeAction(formData: FormData): Promise<ResumeActionResult> {
-  const user = await requireUser();
+  const user = await requireEditor();
+  if ("error" in user) return user;
   const file = formData.get("file");
   if (!(file instanceof File) || (file.size === 0 && file.name === "")) {
     return { error: "Choose a PDF to upload." };
@@ -96,7 +97,8 @@ export async function uploadResumeAction(formData: FormData): Promise<ResumeActi
 }
 
 export async function activateResumeAction(id: string): Promise<ResumeActionResult> {
-  const user = await requireUser();
+  const user = await requireEditor();
+  if ("error" in user) return user;
   const parsed = idSchema.safeParse(id);
   if (!parsed.success) return { error: NOT_FOUND };
 
@@ -111,7 +113,8 @@ export async function activateResumeAction(id: string): Promise<ResumeActionResu
 }
 
 export async function deleteResumeAction(id: string): Promise<ResumeActionResult> {
-  const user = await requireUser();
+  const user = await requireEditor();
+  if ("error" in user) return user;
   const parsed = idSchema.safeParse(id);
   if (!parsed.success) return { error: NOT_FOUND };
 

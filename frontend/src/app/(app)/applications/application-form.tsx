@@ -10,6 +10,7 @@ import {
   createApplicationAction,
   updateApplicationAction,
 } from "@/server/application-actions";
+import { useReadOnly } from "../read-only";
 
 const INPUT =
   "mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-neutral-900 outline-none focus:border-neutral-900";
@@ -29,6 +30,7 @@ export function ApplicationForm({
 }: {
   application?: { id: string; values: ApplicationFormValues };
 }) {
+  const readOnly = useReadOnly();
   const [state, formAction, pending] = useActionState(
     (previous: ApplicationFormState, formData: FormData) => {
       if (application) return updateApplicationAction(previous, formData);
@@ -124,7 +126,7 @@ export function ApplicationForm({
       <div className="flex items-center gap-3">
         <button
           type="submit"
-          disabled={pending}
+          disabled={pending || readOnly}
           className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-60"
         >
           {pending ? "Saving…" : application ? "Save changes" : "Add application"}

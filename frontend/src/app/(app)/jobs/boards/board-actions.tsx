@@ -12,6 +12,7 @@ import {
 import { LocalTime } from "../../local-time";
 import { useScoring } from "../../scoring";
 import { WakingNote } from "../../waking-note";
+import { useReadOnly } from "../../read-only";
 
 const BUTTON = "text-sm text-neutral-600 underline hover:text-neutral-900 disabled:opacity-50";
 
@@ -25,6 +26,7 @@ export function BoardActions({
   isPaused: boolean;
 }) {
   const { start } = useScoring();
+  const readOnly = useReadOnly();
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<BoardActionResult>({});
 
@@ -53,7 +55,7 @@ export function BoardActions({
         <button
           type="button"
           onClick={() => run(() => syncBoardAction(id))}
-          disabled={pending || isPaused}
+          disabled={pending || isPaused || readOnly}
           aria-label={`Sync ${company}`}
           className={BUTTON}
         >
@@ -62,7 +64,7 @@ export function BoardActions({
         <button
           type="button"
           onClick={() => run(() => pauseBoardAction(id, !isPaused))}
-          disabled={pending}
+          disabled={pending || readOnly}
           aria-label={`${isPaused ? "Resume" : "Pause"} ${company}`}
           className={BUTTON}
         >
@@ -71,7 +73,7 @@ export function BoardActions({
         <button
           type="button"
           onClick={remove}
-          disabled={pending}
+          disabled={pending || readOnly}
           aria-label={`Remove ${company}`}
           className={BUTTON}
         >

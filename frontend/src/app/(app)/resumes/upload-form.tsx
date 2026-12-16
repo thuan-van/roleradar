@@ -7,9 +7,11 @@ import { uploadResumeAction } from "@/server/resume-actions";
 
 import { useScoring } from "../scoring";
 import { WakingNote } from "../waking-note";
+import { useReadOnly } from "../read-only";
 
 export function UploadForm() {
   const { start } = useScoring();
+  const readOnly = useReadOnly();
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<{ error?: string; uploaded?: boolean }>({});
 
@@ -53,7 +55,7 @@ export function UploadForm() {
       </label>
       <button
         type="submit"
-        disabled={pending}
+        disabled={pending || readOnly}
         className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-60"
       >
         {pending ? "Reading resume…" : "Upload"}

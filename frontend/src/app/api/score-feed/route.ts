@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { isReadOnly, READ_ONLY } from "@/lib/demo";
 import { getCurrentUser } from "@/server/current-user";
 import { logFailure } from "@/server/log-failure";
 import { scoreFeed } from "@/server/score-feed";
@@ -22,6 +23,7 @@ const reply = (body: object, status = 200) =>
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return reply({ error: "Your session has ended. Log in again." }, 401);
+  if (isReadOnly(user.id)) return reply({ error: READ_ONLY }, 403);
   const body = bodySchema.safeParse(await request.json().catch(() => null));
   if (!body.success) return reply({ error: "Bad request." }, 400);
 

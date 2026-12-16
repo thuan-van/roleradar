@@ -210,7 +210,7 @@ test("reports and suggestions are what the app expects, and agree with the feed"
   await seed();
   const { id } = await demoUser();
   const reports = await listMatchReports(id);
-  expect(reports).toHaveLength(3);
+  expect(reports).toHaveLength(6);
 
   let suggestions = 0;
   for (const { id: reportId } of reports) {

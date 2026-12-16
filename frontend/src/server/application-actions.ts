@@ -16,7 +16,7 @@ import {
   saveJobAsApplication,
   updateApplication,
 } from "@/server/applications";
-import { requireUser } from "@/server/current-user";
+import { requireEditor } from "@/server/current-user";
 
 /*
  * Server actions are public endpoints: anyone can call them with any arguments. Each one
@@ -50,7 +50,8 @@ export async function createApplicationAction(
   _state: ApplicationFormState,
   formData: FormData,
 ): Promise<ApplicationFormState> {
-  const user = await requireUser();
+  const user = await requireEditor();
+  if ("error" in user) return user;
   const parsed = createSchema.safeParse({
     ...readValues(formData),
     status: formData.get("status"),
@@ -70,7 +71,8 @@ export async function createApplicationAction(
 
 /** Adds an ingested posting to the pipeline. Doing it twice returns the same application. */
 export async function saveJobAction(jobId: string): Promise<{ id: string } | { error: string }> {
-  const user = await requireUser();
+  const user = await requireEditor();
+  if ("error" in user) return user;
   const parsed = applicationIdSchema.safeParse(jobId);
   if (!parsed.success) return { error: POSTING_NOT_FOUND };
 
@@ -91,7 +93,8 @@ export async function updateApplicationAction(
   _state: ApplicationFormState,
   formData: FormData,
 ): Promise<ApplicationFormState> {
-  const user = await requireUser();
+  const user = await requireEditor();
+  if ("error" in user) return user;
   const id = applicationIdSchema.safeParse(formData.get("id"));
   if (!id.success) return { error: NOT_FOUND };
   const parsed = detailsSchema.safeParse(readValues(formData));
@@ -115,7 +118,8 @@ export async function moveApplicationAction(input: {
   status: string;
   localDate?: string;
 }): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireEditor();
+  if ("error" in user) return user;
   const parsed = moveSchema.safeParse(input);
   if (!parsed.success) return { error: UNEXPECTED };
 
@@ -132,7 +136,8 @@ export async function moveApplicationAction(input: {
 }
 
 export async function deleteApplicationAction(id: string): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireEditor();
+  if ("error" in user) return user;
   const parsed = applicationIdSchema.safeParse(id);
   if (!parsed.success) return { error: NOT_FOUND };
 
