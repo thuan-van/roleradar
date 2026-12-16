@@ -479,3 +479,34 @@ Nothing slowed down password guessing or mass sign-ups, and the app will be shar
 - **An email provider is added:** sign-up can stop revealing registered emails, and a locked-out user can get back in by email.
 - **Real users reach a limit, or an event is planned:** raise the sign-up limit.
 - **The app moves off Vercel, or gets a proxy in front of it:** check which header holds the visitor's address.
+
+---
+
+## ADR-014: Rate limits on resume uploads, counted per user
+
+**Date:** 2026-12-15 · **Status:** Accepted · **Changes:** unlimited uploads (ADR-007, ADR-013)
+
+### Context
+FastAPI reads one PDF at a time, for up to 30 seconds each, because the free server has little memory. A user could keep only 10 resumes, but could send any number of PDFs, so one person could hold up uploads for everyone. ADR-007 and ADR-013 both left this to be fixed before the app is shared.
+
+### Decisions
+1. **Each user gets 10 uploads an hour and 30 a day.** Ten is also the most resumes a user can keep, so someone new can add them all at once. At worst, one user takes about 5 minutes of reading time an hour and 15 a day.
+2. **The counts use the `rate_limits` table and code from ADR-013.** Each user has two counters, changed together or not at all, so simultaneous uploads can't slip past and a refused one changes nothing. Keys are hashed like the others. No migration was needed.
+3. **Uploads count by user, not by IP address.** Uploading needs an account, and many students may share one network.
+4. **The limit is checked before FastAPI is contacted, even to wake it.** A refused upload costs it nothing, and the user gets an answer at once.
+5. **Every PDF sent to FastAPI counts, including those it rejects.** Reading a broken file costs as much as reading a good one. Files refused earlier don't count: no file, over 4 MB, or already at 10 resumes.
+6. **An attempt is given back only if FastAPI never woke up**, because then the file was never sent. Timeouts and errors after sending still count. Otherwise someone could send slow PDFs, let them time out and never reach the limit.
+7. **The message says which limit was reached.** If both were, it gives the longer wait.
+
+### Tradeoffs we accept
+- Honest mistakes, such as uploading a scan, use up attempts.
+- If FastAPI fails after waking, retries use up attempts too.
+- Someone with several accounts gets several allowances. Sign-ups are limited to 20 an hour per address (ADR-013).
+- Up to twice a limit can fit around the moment a window ends.
+- A refused file has still been sent to Vercel.
+- The message gives the longest possible wait, not the time left.
+
+### Revisit when
+- **Real users reach a limit:** raise it, or stop counting files that aren't PDFs, which are cheap to reject.
+- **FastAPI gets more memory and reads several PDFs at once:** raise the limits.
+- **Many accounts are used to get around this:** add a limit per address, or one for the whole app.
