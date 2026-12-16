@@ -1,0 +1,841 @@
+{
+  "user": {
+    "email": "demo@roleradar.example",
+    "name": "Maya Okafor"
+  },
+  "resume": {
+    "file_name": "maya-okafor-resume.pdf",
+    "days_ago": 40,
+    "text": [
+      "Maya Okafor",
+      "Boston, MA | maya.okafor@roleradar.example",
+      "",
+      "EDUCATION",
+      "Bayview State University, B.S. in Computer Science, expected May 2027",
+      "Coursework: data structures, operating systems, databases, distributed systems, machine learning",
+      "",
+      "EXPERIENCE",
+      "Software Engineering Intern, Ledgerleaf (fictional), June 2026 - August 2026",
+      "• Worked on a Python and FastAPI service that sends invoice reminders to 1,200 customers",
+      "• Was responsible for writing pytest tests for the billing code, which took coverage from 45% to 80%",
+      "• Helped move a nightly report from a manual spreadsheet to a PostgreSQL query scheduled with GitHub Actions",
+      "• Reviewed pull requests and wrote clear documentation for the payments team",
+      "",
+      "Teaching Assistant, Data Structures, September 2025 - May 2026",
+      "• Held weekly office hours for 60 students learning Java",
+      "• Wrote Python scripts that check homework and give students feedback",
+      "",
+      "PROJECTS",
+      "Study Room Finder",
+      "• Built a React and TypeScript web app where 40 students book study rooms",
+      "• Designed the REST API with Node.js and Express, storing bookings in PostgreSQL",
+      "• Packaged the app with Docker and deployed it to AWS",
+      "",
+      "Trail Map",
+      "• Built a Next.js site that shows hiking trails and their reviews, styled with Tailwind CSS",
+      "• Cached popular searches in Redis so that pages load quickly",
+      "",
+      "SKILLS",
+      "Languages: Python, TypeScript, JavaScript, Java, SQL",
+      "Tools: React, Next.js, Node.js, FastAPI, PostgreSQL, Redis, Docker, AWS, Git, Linux"
+    ]
+  },
+  "boards": [
+    {
+      "key": "pennywren",
+      "source": "greenhouse",
+      "token": "roleradar-demo-pennywren",
+      "company": "Pennywren Pay"
+    },
+    {
+      "key": "fernhollow",
+      "source": "greenhouse",
+      "token": "roleradar-demo-fernhollow",
+      "company": "Fernhollow Health"
+    },
+    {
+      "key": "copperlark",
+      "source": "lever",
+      "token": "roleradar-demo-copperlark",
+      "company": "Copperlark Maps"
+    },
+    {
+      "key": "bramblegate",
+      "source": "lever",
+      "token": "roleradar-demo-bramblegate",
+      "company": "Bramblegate Games"
+    }
+  ],
+  "jobs": [
+    {
+      "key": "pay-new-grad",
+      "board": "pennywren",
+      "title": "Software Engineer, New Grad",
+      "department": "Engineering",
+      "location": "Boston, MA",
+      "remote": false,
+      "days_ago": 2,
+      "closed_days_ago": null,
+      "description": [
+        "About the role",
+        "Pennywren Pay helps small shops send invoices and get paid on time. As a new grad engineer you will build the services behind our payments product. You will work with engineers who care about clear code and clear writing.",
+        "",
+        "What you will do:",
+        "• Build and test payments services in Python",
+        "• Design REST APIs that other teams enjoy using",
+        "• Review code and write documentation for the services you build",
+        "",
+        "Requirements:",
+        "• Python, or a similar language such as Java or Go",
+        "• SQL and PostgreSQL",
+        "• Docker",
+        "• Experience writing tests for your code",
+        "",
+        "Nice to have:",
+        "• AWS",
+        "• Kubernetes"
+      ]
+    },
+    {
+      "key": "pay-backend",
+      "board": "pennywren",
+      "title": "Backend Engineer, Invoicing",
+      "department": "Engineering",
+      "location": "Remote - US",
+      "remote": true,
+      "days_ago": 5,
+      "closed_days_ago": null,
+      "description": [
+        "About the role",
+        "You will own the invoicing services that thousands of shops depend on every month. Invoicing looks simple until customers span time zones and currencies, and our customers notice when it goes wrong.",
+        "",
+        "Requirements:",
+        "• Python and FastAPI or Django",
+        "• PostgreSQL and Redis",
+        "• Experience running services on AWS",
+        "• Kafka",
+        "",
+        "Nice to have:",
+        "• Terraform",
+        "• Kubernetes"
+      ]
+    },
+    {
+      "key": "pay-frontend",
+      "board": "pennywren",
+      "title": "Frontend Engineer, Checkout",
+      "department": "Engineering",
+      "location": "Boston, MA",
+      "remote": false,
+      "days_ago": 9,
+      "closed_days_ago": null,
+      "description": [
+        "About the role",
+        "Our checkout page is the part of Pennywren that most people see. You will make checkout fast, accessible and pleasant on every device, together with one designer and two engineers.",
+        "",
+        "Requirements:",
+        "• TypeScript and React",
+        "• HTML and CSS",
+        "• Experience with Jest or Playwright",
+        "",
+        "Nice to have:",
+        "• Next.js",
+        "• GraphQL"
+      ]
+    },
+    {
+      "key": "pay-platform",
+      "board": "pennywren",
+      "title": "Platform Engineer",
+      "department": "Infrastructure",
+      "location": "New York, NY",
+      "remote": false,
+      "days_ago": 14,
+      "closed_days_ago": null,
+      "description": [
+        "About the role",
+        "The platform team keeps deployments boring. You will run the clusters, pipelines and monitoring that every product team relies on, and help those teams fix problems in production.",
+        "",
+        "What you will do:",
+        "• Run the clusters that every product service is deployed to",
+        "• Build pipelines that let teams deploy many times a day",
+        "• Improve monitoring, so teams hear about problems before customers do",
+        "",
+        "Requirements:",
+        "• Kubernetes and Terraform",
+        "• AWS",
+        "• Linux and Bash",
+        "• Go or Python",
+        "• Prometheus and Grafana"
+      ]
+    },
+    {
+      "key": "pay-security",
+      "board": "pennywren",
+      "title": "Application Security Engineer",
+      "department": "Security",
+      "location": "Remote - US",
+      "remote": true,
+      "days_ago": 21,
+      "closed_days_ago": null,
+      "description": [
+        "About the role",
+        "You will review designs and code with product teams, find security problems before attackers do, and teach engineers to avoid them. Security reviews are a conversation here, not a gate.",
+        "",
+        "Requirements:",
+        "• OAuth and OpenID Connect",
+        "• Penetration testing",
+        "• Python or Go",
+        "",
+        "Nice to have:",
+        "• Terraform"
+      ]
+    },
+    {
+      "key": "pay-office",
+      "board": "pennywren",
+      "title": "Office Coordinator",
+      "department": "Operations",
+      "location": "Boston, MA",
+      "remote": false,
+      "days_ago": 6,
+      "closed_days_ago": null,
+      "description": [
+        "About the role",
+        "You will look after our Boston office: greeting visitors, ordering supplies, planning team lunches and helping new colleagues settle in on their first day. We are looking for someone friendly and organized who enjoys helping others."
+      ]
+    },
+    {
+      "key": "health-fullstack",
+      "board": "fernhollow",
+      "title": "Full Stack Engineer, Early Career",
+      "department": "Product Engineering",
+      "location": "Boston, MA",
+      "remote": false,
+      "days_ago": 1,
+      "closed_days_ago": null,
+      "description": [
+        "About the role",
+        "Fernhollow Health gives clinics a simple way to schedule visits. You will build features from the database to the browser, and talk to the clinics that use them.",
+        "",
+        "What you will do:",
+        "• Build web features in React and TypeScript",
+        "• Extend our Node.js API",
+        "• Model clinics, visits and reminders in PostgreSQL",
+        "",
+        "Requirements:",
+        "• TypeScript and React",
+        "• Node.js",
+        "• SQL",
+        "• Experience with Jest or Vitest",
+        "",
+        "Nice to have:",
+        "• Next.js",
+        "• Docker"
+      ]
+    },
+    {
+      "key": "health-data",
+      "board": "fernhollow",
+      "title": "Data Engineer",
+      "department": "Data",
+      "location": "Chicago, IL",
+      "remote": false,
+      "days_ago": 8,
+      "closed_days_ago": null,
+      "description": [
+        "About the role",
+        "You will build the pipelines that turn scheduling data into reports clinics can trust. Reports go out every morning, so pipelines need to be reliable and easy to repair.",
+        "",
+        "Requirements:",
+        "• Python and SQL",
+        "• Airflow",
+        "• Spark",
+        "• Snowflake or BigQuery",
+        "",
+        "Nice to have:",
+        "• dbt"
+      ]
+    },
+    {
+      "key": "health-ml",
+      "board": "fernhollow",
+      "title": "Machine Learning Engineer",
+      "department": "Data",
+      "location": "Remote - US",
+      "remote": true,
+      "days_ago": 12,
+      "closed_days_ago": null,
+      "description": [
+        "About the role",
+        "You will train and serve models that predict missed visits, so clinics can offer the time to other patients. You will measure whether the models treat patients fairly, and explain the models to clinic staff.",
+        "",
+        "Requirements:",
+        "• Python",
+        "• PyTorch or TensorFlow",
+        "• scikit-learn and Pandas",
+        "• Experience serving models with Docker",
+        "",
+        "Nice to have:",
+        "• Kubernetes",
+        "• Spark"
+      ]
+    },
+    {
+      "key": "health-ios",
+      "board": "fernhollow",
+      "title": "iOS Engineer",
+      "department": "Mobile",
+      "location": "Chicago, IL",
+      "remote": false,
+      "days_ago": 17,
+      "closed_days_ago": null,
+      "description": [
+        "About the role",
+        "Patients use our mobile app to book visits and check in. You will build the app's next version and keep it accessible to patients of every age.",
+        "",
+        "Requirements:",
+        "• Swift and SwiftUI",
+        "• Experience with REST APIs",
+        "• Git",
+        "",
+        "Nice to have:",
+        "• Kotlin"
+      ]
+    },
+    {
+      "key": "health-support",
+      "board": "fernhollow",
+      "title": "Support Engineer",
+      "department": "Customer Success",
+      "location": "Remote - US",
+      "remote": true,
+      "days_ago": 4,
+      "closed_days_ago": null,
+      "description": [
+        "About the role",
+        "You will help clinics when something goes wrong, work out what happened, and tell engineers how to stop it from happening again. Patience and clear writing matter more than experience.",
+        "",
+        "Requirements:",
+        "• SQL"
+      ]
+    },
+    {
+      "key": "health-intern",
+      "board": "fernhollow",
+      "title": "Software Engineering Intern, Summer 2027",
+      "department": "Product Engineering",
+      "location": "Boston, MA",
+      "remote": false,
+      "days_ago": 3,
+      "closed_days_ago": null,
+      "description": [
+        "About the role",
+        "Interns join a product team for twelve weeks and release a real feature to clinics. You will have a mentor, and you will present your feature to the whole company at the end.",
+        "",
+        "Requirements:",
+        "• Coursework in data structures",
+        "• Python, Java or TypeScript",
+        "• Git",
+        "",
+        "Nice to have:",
+        "• React",
+        "• Django"
+      ]
+    },
+    {
+      "key": "maps-backend",
+      "board": "copperlark",
+      "title": "Backend Engineer, Trails",
+      "department": "Engineering",
+      "location": "Denver, CO",
+      "remote": false,
+      "days_ago": 3,
+      "closed_days_ago": null,
+      "description": [
+        "About the role",
+        "Copperlark makes offline maps for hikers. You will build the search and reviews services that help hikers find trails, and keep search fast when the weather is good and everyone is outside.",
+        "",
+        "What you will do:",
+        "• Improve how hikers search for trails by distance, season and difficulty",
+        "• Build the reviews service, and stop fake reviews from reaching hikers",
+        "• Keep popular trails cached so that search stays fast",
+        "",
+        "Requirements:",
+        "• Java or Python",
+        "• PostgreSQL",
+        "• Redis",
+        "• Docker",
+        "• Elasticsearch",
+        "",
+        "Nice to have:",
+        "• AWS"
+      ]
+    },
+    {
+      "key": "maps-web",
+      "board": "copperlark",
+      "title": "Web Engineer",
+      "department": "Engineering",
+      "location": "Remote - US",
+      "remote": true,
+      "days_ago": 7,
+      "closed_days_ago": null,
+      "description": [
+        "About the role",
+        "You will build the website where hikers plan trips and share reviews of trails. Our pages are read on slow phones in the mountains, so small and simple pages win.",
+        "",
+        "Requirements:",
+        "• Next.js and React",
+        "• TypeScript",
+        "• Tailwind CSS",
+        "",
+        "Nice to have:",
+        "• Node.js",
+        "• GraphQL"
+      ]
+    },
+    {
+      "key": "maps-android",
+      "board": "copperlark",
+      "title": "Android Engineer",
+      "department": "Mobile",
+      "location": "Denver, CO",
+      "remote": false,
+      "days_ago": 11,
+      "closed_days_ago": null,
+      "description": [
+        "About the role",
+        "You will build the Android app that hikers rely on when there is no signal. Offline maps have to open quickly, use little battery and never lose a saved trip.",
+        "",
+        "Requirements:",
+        "• Kotlin",
+        "• Jetpack Compose",
+        "• Experience with SQLite",
+        "• Git",
+        "",
+        "Nice to have:",
+        "• C++"
+      ]
+    },
+    {
+      "key": "maps-infra",
+      "board": "copperlark",
+      "title": "Site Reliability Engineer",
+      "department": "Infrastructure",
+      "location": "Denver, CO",
+      "remote": false,
+      "days_ago": 19,
+      "closed_days_ago": null,
+      "description": [
+        "About the role",
+        "You will keep our map servers running through busy weekends, and make incidents rarer and shorter. You will join an on-call rotation shared by six engineers.",
+        "",
+        "Requirements:",
+        "• Linux",
+        "• Kubernetes",
+        "• Google Cloud or AWS",
+        "• Terraform",
+        "",
+        "Nice to have:",
+        "• Go"
+      ]
+    },
+    {
+      "key": "maps-embedded",
+      "board": "copperlark",
+      "title": "Embedded Software Engineer",
+      "department": "Devices",
+      "location": "Denver, CO",
+      "remote": false,
+      "days_ago": 25,
+      "closed_days_ago": null,
+      "description": [
+        "About the role",
+        "We are building a small GPS tracker for hikers. You will write the firmware, work with hardware engineers on new boards, and test trackers outside in bad weather.",
+        "",
+        "Requirements:",
+        "• C and C++",
+        "• RTOS experience",
+        "• Linux"
+      ]
+    },
+    {
+      "key": "maps-new-grad",
+      "board": "copperlark",
+      "title": "Software Engineer I",
+      "department": "Engineering",
+      "location": "Remote - US",
+      "remote": true,
+      "days_ago": 26,
+      "closed_days_ago": 6,
+      "description": [
+        "About the role",
+        "A first engineering job on a small team. You will fix bugs, build features for the reviews service, and learn how maps are made.",
+        "",
+        "Requirements:",
+        "• Python or Java",
+        "• SQL",
+        "• Git",
+        "",
+        "Nice to have:",
+        "• Docker",
+        "• Elasticsearch"
+      ]
+    },
+    {
+      "key": "games-tools",
+      "board": "bramblegate",
+      "title": "Tools Engineer, New Grad",
+      "department": "Technology",
+      "location": "Austin, TX",
+      "remote": false,
+      "days_ago": 2,
+      "closed_days_ago": null,
+      "description": [
+        "About the role",
+        "Bramblegate makes cozy puzzle games. You will build the internal web tools our artists and designers use to create puzzles, and sit close enough to see whether the tools help.",
+        "",
+        "Requirements:",
+        "• Python",
+        "• React or Vue",
+        "• REST APIs",
+        "",
+        "Nice to have:",
+        "• Docker",
+        "• C#"
+      ]
+    },
+    {
+      "key": "games-gameplay",
+      "board": "bramblegate",
+      "title": "Gameplay Programmer",
+      "department": "Technology",
+      "location": "Austin, TX",
+      "remote": false,
+      "days_ago": 10,
+      "closed_days_ago": null,
+      "description": [
+        "About the role",
+        "You will turn puzzle ideas into playable prototypes, then into finished puzzles. You will work with designers every day and play a lot of puzzles.",
+        "",
+        "Requirements:",
+        "• C#",
+        "• Unity",
+        "• Git",
+        "",
+        "Nice to have:",
+        "• C++"
+      ]
+    },
+    {
+      "key": "games-online",
+      "board": "bramblegate",
+      "title": "Online Services Engineer",
+      "department": "Technology",
+      "location": "Remote - US",
+      "remote": true,
+      "days_ago": 13,
+      "closed_days_ago": null,
+      "description": [
+        "About the role",
+        "Players compare puzzle times with friends. You will build the services behind accounts, friends and leaderboards, and keep them quick when a new game comes out.",
+        "",
+        "Requirements:",
+        "• Go or Java",
+        "• Redis",
+        "• PostgreSQL or MySQL",
+        "• gRPC",
+        "• AWS",
+        "",
+        "Nice to have:",
+        "• Kubernetes"
+      ]
+    },
+    {
+      "key": "games-qa",
+      "board": "bramblegate",
+      "title": "QA Automation Engineer",
+      "department": "Quality",
+      "location": "Austin, TX",
+      "remote": false,
+      "days_ago": 16,
+      "closed_days_ago": null,
+      "description": [
+        "About the role",
+        "You will write automated tests that play our games, so that people can spend their time on the problems only people notice. You will decide with each team what is worth testing.",
+        "",
+        "Requirements:",
+        "• Python",
+        "• Selenium or Playwright",
+        "• Jenkins or GitHub Actions",
+        "",
+        "Nice to have:",
+        "• C#"
+      ]
+    },
+    {
+      "key": "games-data",
+      "board": "bramblegate",
+      "title": "Data Analyst",
+      "department": "Analytics",
+      "location": "Austin, TX",
+      "remote": false,
+      "days_ago": 20,
+      "closed_days_ago": null,
+      "description": [
+        "About the role",
+        "You will find out where players get stuck in our puzzles, and explain it to designers in plain words. Designers will use your analysis to change puzzles every week.",
+        "",
+        "Requirements:",
+        "• SQL",
+        "• Python and Pandas",
+        "• Tableau or Looker"
+      ]
+    },
+    {
+      "key": "games-web",
+      "board": "bramblegate",
+      "title": "Web Developer",
+      "department": "Marketing",
+      "location": "Remote - US",
+      "remote": true,
+      "days_ago": 23,
+      "closed_days_ago": null,
+      "description": [
+        "About the role",
+        "You will build the websites for our games, from the first teaser to release day, together with a writer and an artist.",
+        "",
+        "Requirements:",
+        "• JavaScript",
+        "• HTML and CSS",
+        "• WordPress and PHP",
+        "",
+        "Nice to have:",
+        "• React"
+      ]
+    }
+  ],
+  "applications": [
+    {
+      "key": "maps-web",
+      "job": "maps-web",
+      "company": null,
+      "role_title": null,
+      "notes": "Ask Priya what the team is like before applying.",
+      "history": [
+        {
+          "status": "saved",
+          "days_ago": 1
+        }
+      ]
+    },
+    {
+      "key": "games-tools",
+      "job": "games-tools",
+      "company": null,
+      "role_title": null,
+      "notes": null,
+      "history": [
+        {
+          "status": "saved",
+          "days_ago": 2
+        }
+      ]
+    },
+    {
+      "key": "health-fullstack",
+      "job": "health-fullstack",
+      "company": null,
+      "role_title": null,
+      "notes": "Used the Study Room Finder project in the cover letter.",
+      "history": [
+        {
+          "status": "saved",
+          "days_ago": 1
+        },
+        {
+          "status": "applied",
+          "days_ago": 0.5
+        }
+      ]
+    },
+    {
+      "key": "health-intern",
+      "job": "health-intern",
+      "company": null,
+      "role_title": null,
+      "notes": null,
+      "history": [
+        {
+          "status": "applied",
+          "days_ago": 3
+        }
+      ]
+    },
+    {
+      "key": "saltmarsh",
+      "job": null,
+      "company": "Saltmarsh Analytics",
+      "role_title": "Junior Data Engineer",
+      "notes": "Found at the fall career fair. No reply yet: follow up next week.",
+      "history": [
+        {
+          "status": "applied",
+          "days_ago": 12
+        }
+      ]
+    },
+    {
+      "key": "maps-backend",
+      "job": "maps-backend",
+      "company": null,
+      "role_title": null,
+      "notes": "Online assessment: 90 minutes, two problems. Review graphs and SQL joins first.",
+      "history": [
+        {
+          "status": "saved",
+          "days_ago": 3
+        },
+        {
+          "status": "applied",
+          "days_ago": 2.5
+        },
+        {
+          "status": "oa",
+          "days_ago": 1
+        }
+      ]
+    },
+    {
+      "key": "pay-new-grad",
+      "job": "pay-new-grad",
+      "company": null,
+      "role_title": null,
+      "notes": "Technical interview next week with two engineers.\nPrepare: the invoice reminder service, and a story about testing.",
+      "history": [
+        {
+          "status": "saved",
+          "days_ago": 2
+        },
+        {
+          "status": "applied",
+          "days_ago": 1.8
+        },
+        {
+          "status": "oa",
+          "days_ago": 1.2
+        },
+        {
+          "status": "interview",
+          "days_ago": 0.3
+        }
+      ]
+    },
+    {
+      "key": "kitecrest",
+      "job": null,
+      "company": "Kitecrest Software",
+      "role_title": "Associate Software Engineer",
+      "notes": "Offer received. Compare it with Pennywren before deciding.",
+      "history": [
+        {
+          "status": "applied",
+          "days_ago": 34
+        },
+        {
+          "status": "oa",
+          "days_ago": 27
+        },
+        {
+          "status": "interview",
+          "days_ago": 15
+        },
+        {
+          "status": "offer",
+          "days_ago": 4
+        }
+      ]
+    },
+    {
+      "key": "maps-new-grad",
+      "job": "maps-new-grad",
+      "company": null,
+      "role_title": null,
+      "notes": "Position filled. The recruiter suggested the Trails team instead.",
+      "history": [
+        {
+          "status": "saved",
+          "days_ago": 25
+        },
+        {
+          "status": "applied",
+          "days_ago": 24
+        },
+        {
+          "status": "rejected",
+          "days_ago": 7
+        }
+      ]
+    },
+    {
+      "key": "pay-platform",
+      "job": "pay-platform",
+      "company": null,
+      "role_title": null,
+      "notes": "They wanted more Kubernetes experience.",
+      "history": [
+        {
+          "status": "applied",
+          "days_ago": 13
+        },
+        {
+          "status": "oa",
+          "days_ago": 10
+        },
+        {
+          "status": "rejected",
+          "days_ago": 5
+        }
+      ]
+    }
+  ],
+  "reports": [
+    {
+      "key": "pay-new-grad",
+      "job": "pay-new-grad",
+      "application": "pay-new-grad",
+      "days_ago": 1.9
+    },
+    {
+      "key": "maps-backend",
+      "job": "maps-backend",
+      "application": "maps-backend",
+      "days_ago": 2.7
+    },
+    {
+      "key": "pay-platform",
+      "job": "pay-platform",
+      "application": "pay-platform",
+      "days_ago": 13.5
+    }
+  ],
+  "suggestions": {
+    "report": "pay-new-grad",
+    "days_ago": 1.9,
+    "drafts": [
+      {
+        "source": "Worked on a Python and FastAPI service that sends invoice reminders to 1,200 customers",
+        "suggestion": "Developed a Python and FastAPI service that sends invoice reminders to 1,200 customers"
+      },
+      {
+        "source": "Was responsible for writing pytest tests for the billing code, which took coverage from 45% to 80%",
+        "suggestion": "Wrote pytest tests for the billing code, taking coverage from 45% to 80%"
+      },
+      {
+        "source": "Helped move a nightly report from a manual spreadsheet to a PostgreSQL query scheduled with GitHub Actions",
+        "suggestion": "Helped replace a manual spreadsheet with a nightly PostgreSQL report scheduled with GitHub Actions"
+      }
+    ]
+  }
+}

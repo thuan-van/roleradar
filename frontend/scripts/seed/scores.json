@@ -1,0 +1,471 @@
+{
+  "scoring_version": "1",
+  "prompt_version": "1",
+  "jobs": {
+    "pay-new-grad": {
+      "score": 94,
+      "few_skills": false,
+      "missing_skills": [
+        "Kubernetes"
+      ]
+    },
+    "pay-backend": {
+      "score": 75,
+      "few_skills": false,
+      "missing_skills": [
+        "Kafka",
+        "Terraform",
+        "Kubernetes"
+      ]
+    },
+    "pay-frontend": {
+      "score": 64,
+      "few_skills": false,
+      "missing_skills": [
+        "HTML",
+        "Jest or Playwright",
+        "GraphQL"
+      ]
+    },
+    "pay-platform": {
+      "score": 41,
+      "few_skills": false,
+      "missing_skills": [
+        "Kubernetes",
+        "Terraform",
+        "Bash",
+        "Prometheus",
+        "Grafana"
+      ]
+    },
+    "pay-security": {
+      "score": 25,
+      "few_skills": false,
+      "missing_skills": [
+        "OAuth",
+        "Penetration Testing",
+        "Terraform"
+      ]
+    },
+    "pay-office": null,
+    "health-fullstack": {
+      "score": 88,
+      "few_skills": false,
+      "missing_skills": [
+        "Jest or Vitest"
+      ]
+    },
+    "health-data": {
+      "score": 32,
+      "few_skills": false,
+      "missing_skills": [
+        "Airflow",
+        "Spark",
+        "Snowflake or BigQuery",
+        "dbt"
+      ]
+    },
+    "health-ml": {
+      "score": 33,
+      "few_skills": false,
+      "missing_skills": [
+        "PyTorch or TensorFlow",
+        "scikit-learn",
+        "Pandas",
+        "Kubernetes",
+        "Spark"
+      ]
+    },
+    "health-ios": {
+      "score": 39,
+      "few_skills": false,
+      "missing_skills": [
+        "Swift",
+        "SwiftUI",
+        "Kotlin"
+      ]
+    },
+    "health-support": {
+      "score": 100,
+      "few_skills": true,
+      "missing_skills": []
+    },
+    "health-intern": {
+      "score": 88,
+      "few_skills": false,
+      "missing_skills": [
+        "Django"
+      ]
+    },
+    "maps-backend": {
+      "score": 83,
+      "few_skills": false,
+      "missing_skills": [
+        "Elasticsearch"
+      ]
+    },
+    "maps-web": {
+      "score": 90,
+      "few_skills": false,
+      "missing_skills": [
+        "GraphQL"
+      ]
+    },
+    "maps-android": {
+      "score": 16,
+      "few_skills": false,
+      "missing_skills": [
+        "Android",
+        "Kotlin",
+        "Jetpack Compose",
+        "SQLite",
+        "C++"
+      ]
+    },
+    "maps-infra": {
+      "score": 56,
+      "few_skills": false,
+      "missing_skills": [
+        "Kubernetes",
+        "Terraform"
+      ]
+    },
+    "maps-embedded": {
+      "score": 18,
+      "few_skills": false,
+      "missing_skills": [
+        "Embedded Systems",
+        "C",
+        "C++",
+        "RTOS"
+      ]
+    },
+    "maps-new-grad": {
+      "score": 88,
+      "few_skills": false,
+      "missing_skills": [
+        "Elasticsearch"
+      ]
+    },
+    "games-tools": {
+      "score": 88,
+      "few_skills": false,
+      "missing_skills": [
+        "C#"
+      ]
+    },
+    "games-gameplay": {
+      "score": 40,
+      "few_skills": false,
+      "missing_skills": [
+        "C#",
+        "C++"
+      ]
+    },
+    "games-online": {
+      "score": 73,
+      "few_skills": false,
+      "missing_skills": [
+        "gRPC",
+        "Kubernetes"
+      ]
+    },
+    "games-qa": {
+      "score": 51,
+      "few_skills": false,
+      "missing_skills": [
+        "Test Automation",
+        "Selenium or Playwright",
+        "C#"
+      ]
+    },
+    "games-data": {
+      "score": 44,
+      "few_skills": false,
+      "missing_skills": [
+        "Pandas",
+        "Tableau or Looker"
+      ]
+    },
+    "games-web": {
+      "score": 61,
+      "few_skills": false,
+      "missing_skills": [
+        "HTML",
+        "PHP"
+      ]
+    }
+  },
+  "breakdowns": {
+    "pay-new-grad": {
+      "skills": {
+        "points": 72.2,
+        "weight": 77.8
+      },
+      "keywords": {
+        "points": 22.2,
+        "weight": 22.2
+      },
+      "role": {
+        "points": 0.0,
+        "weight": 0.0
+      },
+      "matched_skills": [
+        {
+          "any_of": [
+            "Python"
+          ],
+          "preferred": false,
+          "matched_by": "Python"
+        },
+        {
+          "any_of": [
+            "REST APIs"
+          ],
+          "preferred": false,
+          "matched_by": "REST APIs"
+        },
+        {
+          "any_of": [
+            "Java",
+            "Go"
+          ],
+          "preferred": false,
+          "matched_by": "Java"
+        },
+        {
+          "any_of": [
+            "SQL"
+          ],
+          "preferred": false,
+          "matched_by": "SQL"
+        },
+        {
+          "any_of": [
+            "PostgreSQL"
+          ],
+          "preferred": false,
+          "matched_by": "PostgreSQL"
+        },
+        {
+          "any_of": [
+            "Docker"
+          ],
+          "preferred": false,
+          "matched_by": "Docker"
+        },
+        {
+          "any_of": [
+            "AWS"
+          ],
+          "preferred": true,
+          "matched_by": "AWS"
+        }
+      ],
+      "missing_skills": [
+        {
+          "any_of": [
+            "Kubernetes"
+          ],
+          "preferred": true,
+          "matched_by": null
+        }
+      ],
+      "matched_keywords": [
+        "services",
+        "code",
+        "payments",
+        "clear",
+        "test"
+      ],
+      "missing_keywords": [],
+      "job_roles": [],
+      "few_skills": false
+    },
+    "maps-backend": {
+      "skills": {
+        "points": 57.3,
+        "weight": 70.0
+      },
+      "keywords": {
+        "points": 16.0,
+        "weight": 20.0
+      },
+      "role": {
+        "points": 10.0,
+        "weight": 10.0
+      },
+      "matched_skills": [
+        {
+          "any_of": [
+            "Java",
+            "Python"
+          ],
+          "preferred": false,
+          "matched_by": "Java"
+        },
+        {
+          "any_of": [
+            "PostgreSQL"
+          ],
+          "preferred": false,
+          "matched_by": "PostgreSQL"
+        },
+        {
+          "any_of": [
+            "Redis"
+          ],
+          "preferred": false,
+          "matched_by": "Redis"
+        },
+        {
+          "any_of": [
+            "Docker"
+          ],
+          "preferred": false,
+          "matched_by": "Docker"
+        },
+        {
+          "any_of": [
+            "AWS"
+          ],
+          "preferred": true,
+          "matched_by": "AWS"
+        }
+      ],
+      "missing_skills": [
+        {
+          "any_of": [
+            "Elasticsearch"
+          ],
+          "preferred": false,
+          "matched_by": null
+        }
+      ],
+      "matched_keywords": [
+        "search",
+        "reviews",
+        "trails",
+        "services"
+      ],
+      "missing_keywords": [
+        "hikers"
+      ],
+      "job_roles": [
+        "backend"
+      ],
+      "few_skills": false
+    },
+    "pay-platform": {
+      "skills": {
+        "points": 26.2,
+        "weight": 70.0
+      },
+      "keywords": {
+        "points": 5.0,
+        "weight": 20.0
+      },
+      "role": {
+        "points": 10.0,
+        "weight": 10.0
+      },
+      "matched_skills": [
+        {
+          "any_of": [
+            "AWS"
+          ],
+          "preferred": false,
+          "matched_by": "AWS"
+        },
+        {
+          "any_of": [
+            "Linux"
+          ],
+          "preferred": false,
+          "matched_by": "Linux"
+        },
+        {
+          "any_of": [
+            "Go",
+            "Python"
+          ],
+          "preferred": false,
+          "matched_by": "Python"
+        }
+      ],
+      "missing_skills": [
+        {
+          "any_of": [
+            "Kubernetes"
+          ],
+          "preferred": false,
+          "matched_by": null
+        },
+        {
+          "any_of": [
+            "Terraform"
+          ],
+          "preferred": false,
+          "matched_by": null
+        },
+        {
+          "any_of": [
+            "Bash"
+          ],
+          "preferred": false,
+          "matched_by": null
+        },
+        {
+          "any_of": [
+            "Prometheus"
+          ],
+          "preferred": false,
+          "matched_by": null
+        },
+        {
+          "any_of": [
+            "Grafana"
+          ],
+          "preferred": false,
+          "matched_by": null
+        }
+      ],
+      "matched_keywords": [
+        "deployed"
+      ],
+      "missing_keywords": [
+        "clusters",
+        "pipelines",
+        "monitoring"
+      ],
+      "job_roles": [
+        "infrastructure"
+      ],
+      "few_skills": false
+    }
+  },
+  "suggestions": [
+    {
+      "source": "Worked on a Python and FastAPI service that sends invoice reminders to 1,200 customers",
+      "suggestion": "Developed a Python and FastAPI service that sends invoice reminders to 1,200 customers",
+      "skills": [
+        "Python"
+      ]
+    },
+    {
+      "source": "Was responsible for writing pytest tests for the billing code, which took coverage from 45% to 80%",
+      "suggestion": "Wrote pytest tests for the billing code, taking coverage from 45% to 80%",
+      "skills": [
+        "Python"
+      ]
+    },
+    {
+      "source": "Helped move a nightly report from a manual spreadsheet to a PostgreSQL query scheduled with GitHub Actions",
+      "suggestion": "Helped replace a manual spreadsheet with a nightly PostgreSQL report scheduled with GitHub Actions",
+      "skills": [
+        "PostgreSQL",
+        "SQL"
+      ]
+    }
+  ]
+}
