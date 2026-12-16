@@ -6,7 +6,7 @@ A job application tracker and resume matcher for new-grad software engineers.
 - **Match** your resume against a job description and get a 0–100 score and the reasons for it: skills you match, skills you're missing, keywords and role fit. Then get AI suggestions for rewording bullets you already have.
 - **Discover** roles from the public Greenhouse and Lever job boards of companies you follow, then save or score one in a click.
 
-> **Status:** early development. Steps 1–12 are done: the repo scaffold, CI, the PostgreSQL schema (Drizzle), live health checks, authentication (email/password, optional GitHub), the application pipeline dashboard, resume upload with text extraction, resume matching, AI bullet suggestions, job board syncing, scheduled syncing with a ranked feed, everything needed to [deploy it for free](#deployment), and [rate limits](#rate-limits) on sign-up, login and resume uploads. It hasn't been deployed yet.
+> **Status:** early development. Steps 1–13 are done: the repo scaffold, CI, the PostgreSQL schema (Drizzle), live health checks, authentication (email/password, optional GitHub), the application pipeline dashboard, resume upload with text extraction, resume matching, AI bullet suggestions, job board syncing, scheduled syncing with a ranked feed, everything needed to [deploy it for free](#deployment), [rate limits](#rate-limits) on sign-up, login and resume uploads, and [demo data](#try-it-with-demo-data). It hasn't been deployed yet.
 
 ## Architecture
 
@@ -42,6 +42,7 @@ roleradar/
 │   ├── src/instrumentation.ts        # refuses to start in production with unsafe settings
 │   ├── src/server/                   # server actions, requireUser(), backendFetch(), wakeBackend()
 │   ├── scripts/migrate.mjs           # applies migrations to a production database
+│   ├── scripts/seed.mjs              # creates the demo account (content in scripts/seed/)
 │   ├── e2e/                          # Playwright tests
 │   ├── drizzle/                      # generated SQL migrations (committed)
 │   └── drizzle.config.ts
@@ -58,6 +59,7 @@ roleradar/
 │   │   └── api/              # GET /health, GET /livez and, under /api/v1: GET /me, POST /resumes/extract,
 │   │                         #   POST /match, POST /suggestions, GET /suggestions/status,
 │   │                         #   POST /boards/fetch, POST /match/batch, GET /match/version
+│   ├── scripts/score_demo_data.py    # scores the demo data for seed.mjs
 │   ├── requirements.lock     # exact versions, installed by CI and Render
 │   └── tests/                # unit tests + integration/ (need PostgreSQL)
 ├── scripts/smoke-prod.mjs    # checks a deployed app from the outside
@@ -71,6 +73,29 @@ roleradar/
 ```
 
 ## Local development
+
+### Try it with demo data
+
+Once [PostgreSQL](#1-postgresql-16), the [tables](#2-database-schema), the [backend](#3-backend) and the [frontend](#4-frontend) are set up:
+
+```bash
+cd frontend
+pnpm db:seed
+pnpm dev        # http://localhost:3000/login
+```
+
+| Email | Password |
+|---|---|
+| `demo@roleradar.example` | `roleradar-demo` |
+
+A good tour: the **dashboard**, with applications at every stage, then **Jobs** sorted by best matches, then **Match**, where the "Software Engineer, New Grad" report has suggestions.
+
+- **It's all made up:** the person, the 4 companies and the 24 postings. The scores are real, worked out by the app's own scorer. Seeding calls no outside service and costs nothing.
+- **Running it again resets the demo.** That deletes whatever you changed in the demo account. Other accounts aren't touched.
+- **The demo boards are paused,** because the companies don't exist. To try syncing, follow a real one.
+- **Only for your own machine by default.** A database anywhere else is refused unless you name its host: `pnpm db:seed --allow-remote=<host name>`. The demo account then gets a random password, shown once.
+
+To change the content, edit [`demo.json`](frontend/scripts/seed/demo.json), then run `python scripts/score_demo_data.py` in `backend/` to update the scores. Do the same after changing the scoring rules.
 
 ### 1. PostgreSQL 16
 
@@ -110,6 +135,7 @@ pnpm db:push                  # create/update the tables in your local database
 | `pnpm db:generate` | Write a SQL migration to `drizzle/` from changes in `schema.ts` (commit it) |
 | `pnpm db:migrate` | Apply the committed migrations to the database in `MIGRATION_DATABASE_URL` (production, see [Deployment](#deployment)) |
 | `pnpm db:push` | Apply `schema.ts` directly to the database in `DATABASE_URL` (local development) |
+| `pnpm db:seed` | Create or reset the [demo account](#try-it-with-demo-data) |
 | `pnpm db:studio` | Browse the database in Drizzle Studio |
 
 Tables: `users`, `accounts`, `sessions`, `verification_tokens` (the Auth.js adapter set), plus `resumes`, `job_boards` and `jobs` (postings, shared by all users), `tracked_boards` (who follows which board), `job_matches` (how each posting scores against a user's active resume), `cron_locks` (stops scheduled runs from overlapping), `rate_limits` (counts login, sign-up and upload attempts), `applications`, `application_events` (status history), `match_reports` (scores against pasted job descriptions), `bullet_suggestions` (the saved suggestions for a report) and `llm_requests` (counts AI generations for the daily limit). Tracked applications are deliberately independent of job matches and resumes. Only a resume's extracted text is stored, not the PDF. The reasons behind the design are in [DECISIONS.md](DECISIONS.md) (ADR-003, ADR-006, ADR-007, ADR-008, ADR-009, ADR-010, ADR-011, ADR-013 and ADR-014).
@@ -202,7 +228,7 @@ Paste a job description at `/match` to score your active resume. The same text a
 | Keywords | 20 | Other words the description uses more than once |
 | Role | 10 | Whether your resume fits the kind of role, such as backend or mobile |
 
-If a part can't be judged, its points are shared among the others. The skill list, with aliases such as Postgres for PostgreSQL, is in [`backend/app/matching/skills.py`](backend/app/matching/skills.py). When a change there or in the scoring rules affects scores, bump `SCORING_VERSION` in `score.py`.
+If a part can't be judged, its points are shared among the others. The skill list, with aliases such as Postgres for PostgreSQL, is in [`backend/app/matching/skills.py`](backend/app/matching/skills.py). When a change there or in the scoring rules affects scores, bump `SCORING_VERSION` in `score.py` and update the [demo scores](#try-it-with-demo-data).
 
 ### AI bullet suggestions (optional)
 
@@ -262,7 +288,7 @@ curl -X POST -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/i
 
 ### Database and end-to-end tests
 
-`pnpm test:db` checks the application, resume, match report, suggestion and job board queries (user scoping, status history, the active resume, syncing, scheduled runs, limits) and the rate limits against a real PostgreSQL. Playwright runs the production build of both services, with small fake servers in place of Anthropic, Greenhouse and Lever, so no test needs an API key, costs anything or uses the network. Each test has its own IP address, so the real rate limits apply without getting in the way: import `test` from `e2e/test.ts`, not from Playwright. Both use a separate database and **delete everything in it on each run**, so they refuse any name that doesn't end in `_test`.
+`pnpm test:db` checks the application, resume, match report, suggestion and job board queries (user scoping, status history, the active resume, syncing, scheduled runs, limits), the rate limits and the demo data against a real PostgreSQL. Playwright runs the production build of both services, with small fake servers in place of Anthropic, Greenhouse and Lever, so no test needs an API key, costs anything or uses the network. Each test has its own IP address, so the real rate limits apply without getting in the way: import `test` from `e2e/test.ts`, not from Playwright. Both use a separate database and **delete everything in it on each run**, so they refuse any name that doesn't end in `_test`.
 
 ```bash
 createdb roleradar_test                  # once
@@ -422,7 +448,7 @@ After the first few scheduled runs, look at how long each call takes in the work
 
 - **Backend:** `ruff check`, `ruff format --check`, then `pytest` on Python 3.11, against a `postgres:16` service container. The committed migrations in `frontend/drizzle/` are applied to that container first, which proves they run on a real database.
 - **Frontend:** `pnpm lint`, `pnpm typecheck`, `pnpm test`, a **schema drift check** (`pnpm db:generate` must produce no new files), then `pnpm build` on Node 24. The build needs no database or secrets.
-- **End-to-end:** the database tests, then Playwright against both real servers and a `postgres:16` container: sign-up and login and their limits, identity confirmed by FastAPI, the application pipeline, resume uploads (including unusable files and the upload limits), resume matching, bullet suggestions, job boards and scheduled syncing (against the fake servers), the production smoke test, and one user being unable to open another's data.
+- **End-to-end:** the database tests, then Playwright against both real servers and a `postgres:16` container: sign-up and login and their limits, identity confirmed by FastAPI, the application pipeline, resume uploads (including unusable files and the upload limits), resume matching, bullet suggestions, job boards and scheduled syncing (against the fake servers), the production smoke test, the demo account, and one user being unable to open another's data.
 
 ## Roadmap
 
@@ -438,4 +464,4 @@ After the first few scheduled runs, look at how long each call takes in the work
 10. ✅ Deployment: configuration, startup checks, smoke test and runbook
 11. ✅ Rate limits on sign-up and login
 12. ✅ Rate limits on resume uploads
-13. Seed data (next)
+13. ✅ Demo data: `pnpm db:seed`

@@ -510,3 +510,34 @@ FastAPI reads one PDF at a time, for up to 30 seconds each, because the free ser
 - **Real users reach a limit:** raise it, or stop counting files that aren't PDFs, which are cheap to reject.
 - **FastAPI gets more memory and reads several PDFs at once:** raise the limits.
 - **Many accounts are used to get around this:** add a limit per address, or one for the whole app.
+
+---
+
+## ADR-015: Demo data: one command, fictional companies, real scores
+
+**Date:** 2026-12-15 · **Status:** Accepted
+
+### Context
+A new database is empty. Seeing the ranked feed, a match report and a full pipeline took a sign-up, a resume, several board syncs and a scoring run, with both servers up. Demos also depended on what real job boards listed that day.
+
+### Decisions
+1. **`pnpm db:seed` creates one demo account.** It has a resume, 4 boards, 24 postings, 10 applications over every stage, 3 match reports and a set of suggestions. It's a command only, so the deployed app gains nothing that could be misused.
+2. **The companies are fictional.** Boards are shared by all users (ADR-010), so invented postings under a real company's name would reach everyone who follows it, until the next sync closed them. Their links use `.example` addresses, which can never be real sites.
+3. **The demo boards are paused.** Scheduled runs skip them. Otherwise every run would ask Greenhouse and Lever for companies that don't exist.
+4. **Scores come from the real scorer and are saved in a file.** `backend/scripts/score_demo_data.py` writes `scores.json`, so seeding needs no running server and the rules aren't written twice. A backend test fails when the file is out of date. The sample suggestions pass the same checks as real ones (ADR-009).
+5. **Running it again resets the demo.** One transaction deletes the demo account and demo boards and creates them again, with fresh dates. IDs stay the same, so links and logins keep working. If someone else's account uses the demo email, it stops.
+6. **A database on another machine is refused unless the command names its host**: `--allow-remote=<host name>`. A plain `--force` could be repeated by habit against the wrong database.
+7. **The password in the README is only for local databases.** On a remote one it's random and shown once. Otherwise anyone could log in there and use the account's AI suggestions, which cost money.
+
+### Tradeoffs we accept
+- Changes made in the demo account are lost on a reset.
+- New users don't get sample data in their own account.
+- Syncing a demo board after resuming it says the board wasn't found. Its postings stay.
+- Anyone who follows a demo board by typing its name loses it on a reset.
+- After a change to the scoring rules or the demo text, someone has to run the script that writes the scores. The test reminds them.
+- A remote database reached through an SSH tunnel looks local, so it isn't refused.
+- The page says the sample suggestions were written by AI, as it does for real ones, but no request was made for them.
+
+### Revisit when
+- **New users are confused by an empty dashboard:** add a "Load sample data" button, with a way to remove it.
+- **A public demo login is wanted:** make the account read-only first, with suggestions off.
