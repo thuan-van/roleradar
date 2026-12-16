@@ -36,6 +36,8 @@ const filtersSchema = z.object({
   senior: flag,
   roles: z.preprocess(first, z.enum(["engineering", "all"]).catch("engineering")),
   remote: flag,
+  /** Postings outside the US or not in English are hidden unless asked for. */
+  intl: flag,
   page: z.preprocess(first, z.coerce.number().int().min(1).max(10_000).catch(1)),
 });
 
@@ -46,7 +48,7 @@ export const parseFilters = (params: Record<string, string | string[] | undefine
 
 /** The URL for a page of results, leaving out defaults. */
 export function jobsUrl(filters: JobFilters): string {
-  const { q, board, source, status, sort, min, mid, senior, roles, remote, page } = filters;
+  const { q, board, source, status, sort, min, mid, senior, roles, remote, intl, page } = filters;
   const params = new URLSearchParams();
   if (q) params.set("q", q);
   if (board) params.set("board", board);
@@ -58,11 +60,12 @@ export function jobsUrl(filters: JobFilters): string {
   if (senior) params.set("senior", "1");
   if (roles !== "engineering") params.set("roles", roles);
   if (remote) params.set("remote", "1");
+  if (intl) params.set("intl", "1");
   if (page > 1) params.set("page", String(page));
   return params.size ? `/jobs?${params}` : "/jobs";
 }
 
-/** The same search, with every level and kind of job. */
+/** The same search, with every level and kind of job. It doesn't add other countries. */
 export const showEverything = (filters: JobFilters): JobFilters => ({
   ...filters,
   mid: true,

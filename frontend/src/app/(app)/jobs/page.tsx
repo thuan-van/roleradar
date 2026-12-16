@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { SOURCE_LABELS } from "@/lib/boards/input";
-import { type JobFilters, jobsUrl, PAGE_SIZE, parseFilters, showEverything } from "@/lib/jobs/filters";
+import { type JobFilters, jobsUrl, parseFilters, showEverything } from "@/lib/jobs/filters";
 import { listTrackedBoards } from "@/server/boards";
 import { requireUser } from "@/server/current-user";
 import { type JobSummary, listJobs } from "@/server/jobs";
@@ -10,7 +10,8 @@ import { countResumes } from "@/server/resumes";
 
 import { LocalTime } from "../local-time";
 import { JobActions } from "./job-actions";
-import { LevelBadge, ScoreBadge } from "./score-badge";
+import { Pagination } from "./pagination";
+import { LanguageBadge, LevelBadge, ScoreBadge } from "./score-badge";
 import { ScorePostings } from "./score-postings";
 
 export const metadata: Metadata = { title: "Jobs · RoleRadar" };
@@ -39,8 +40,9 @@ function JobRow({ job }: { job: JobSummary }) {
             Closed
           </span>
         )}
-        <ScoreBadge score={job.score} fewSkills={job.fewSkills} />
+        <ScoreBadge {...job} />
         <LevelBadge seniority={job.seniority} />
+        <LanguageBadge isEnglish={job.isEnglish} />
         <p className="text-sm break-words text-neutral-600">
           {[job.company, job.department, job.location].filter(Boolean).join(" · ")}
         </p>
@@ -88,13 +90,13 @@ export default async function JobsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const user = await requireUser();
-  const filters = parseFilters(await searchParams);
-  const [boards, { jobs, total, hidden }, resumeCount] = await Promise.all([
+  const requested = parseFilters(await searchParams);
+  const [boards, { jobs, total, hidden, abroad, page, pages }, resumeCount] = await Promise.all([
     listTrackedBoards(user.id),
-    listJobs(user.id, filters),
+    listJobs(user.id, requested),
     countResumes(user.id),
   ]);
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const filters = { ...requested, page };
 
   return (
     <main className="mx-auto max-w-4xl px-6 py-10">
@@ -202,6 +204,7 @@ export default async function JobsPage({
             {filters.senior && <input type="hidden" name="senior" value="1" />}
             {filters.roles === "all" && <input type="hidden" name="roles" value="all" />}
             {filters.remote && <input type="hidden" name="remote" value="1" />}
+            {filters.intl && <input type="hidden" name="intl" value="1" />}
             <div className="flex items-center gap-4 sm:col-span-2 lg:col-span-5">
               <button
                 type="submit"
@@ -217,13 +220,19 @@ export default async function JobsPage({
 
           <section aria-labelledby="showing" className="mt-6">
             <p id="showing" className="text-sm text-neutral-600">
-              Showing {filters.roles === "all" ? "all roles" : "engineering roles"}: intern, new grad
-              and entry-level
+              Showing {filters.remote && "remote "}
+              {filters.roles === "all" ? "roles of every kind" : "engineering roles"}{" "}
+              {filters.intl ? "in every country" : "in the US"}: intern, new grad and entry-level
               {filters.mid && ", mid-level"}
               {filters.senior && ", senior and above"}
-              {filters.remote && ", remote only"}
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
+              <Toggle on={!filters.intl} filters={{ ...filters, intl: !filters.intl }}>
+                US only
+              </Toggle>
+              <Toggle on={filters.remote} filters={{ ...filters, remote: !filters.remote }}>
+                Remote
+              </Toggle>
               <Toggle on={filters.mid} filters={{ ...filters, mid: !filters.mid }}>
                 Mid-level
               </Toggle>
@@ -236,12 +245,22 @@ export default async function JobsPage({
               >
                 Non-engineering
               </Toggle>
-              <Toggle on={filters.remote} filters={{ ...filters, remote: !filters.remote }}>
-                Remote only
-              </Toggle>
             </div>
             <p className="mt-3 text-sm text-neutral-600">
               {total === 1 ? "1 posting" : `${total.toLocaleString("en-US")} postings`}
+              {abroad > 0 && (
+                <>
+                  {" "}
+                  · {abroad.toLocaleString("en-US")} outside the US or not in English ·{" "}
+                  <Link
+                    href={jobsUrl({ ...filters, intl: true, page: 1 })}
+                    scroll={false}
+                    className="font-medium text-neutral-900 underline"
+                  >
+                    Include international
+                  </Link>
+                </>
+              )}
               {hidden > 0 && (
                 <>
                   {" "}
@@ -271,30 +290,7 @@ export default async function JobsPage({
             </ul>
           )}
 
-          {(pages > 1 || filters.page > 1) && (
-            <nav aria-label="Pages" className="mt-6 flex justify-between text-sm text-neutral-600">
-              {filters.page > 1 ? (
-                <Link
-                  href={jobsUrl({ ...filters, page: Math.min(filters.page - 1, pages) })}
-                  className="underline"
-                >
-                  Previous
-                </Link>
-              ) : (
-                <span />
-              )}
-              <span>
-                Page {filters.page} of {pages}
-              </span>
-              {filters.page < pages ? (
-                <Link href={jobsUrl({ ...filters, page: filters.page + 1 })} className="underline">
-                  Next
-                </Link>
-              ) : (
-                <span />
-              )}
-            </nav>
-          )}
+          <Pagination filters={filters} pages={pages} />
         </>
       )}
     </main>

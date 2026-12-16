@@ -58,6 +58,12 @@ export const breakdownSchema = z.object({
     .default([]),
 });
 
+/**
+ * Keep in sync with SCORING_VERSION in backend/app/matching/score.py. Only for marking old scores
+ * on a page, which shouldn't wait for FastAPI. Scoring itself asks FastAPI for its version.
+ */
+export const SCORING_VERSION = "2";
+
 /** FastAPI's reply (MatchResponse in backend/app/api/match.py). */
 export const matchResultSchema = breakdownSchema.extend({
   score: z.int().min(0).max(100),

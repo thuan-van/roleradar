@@ -18,6 +18,7 @@ import {
 import { getDb, schema } from "@/db";
 import type { Job, JobSeniority } from "@/db/schema";
 import { type JobFilters, PAGE_SIZE, searchPatterns } from "@/lib/jobs/filters";
+import { SCORING_VERSION } from "@/lib/matching/report";
 
 /*
  * Postings are shared, but a user sees only those of boards they follow: every query joins
@@ -42,7 +43,23 @@ const scoredFor = (userId: string) =>
   );
 
 /** `score` is null if the posting hasn't been scored, or can't be. */
-export type JobScore = { score: number | null; fewSkills: boolean | null };
+export type JobScore = {
+  score: number | null;
+  fewSkills: boolean | null;
+  /** Why the score is out of date: older scoring rules, or the posting's text changed since. */
+  outdated: "rules" | "posting" | null;
+  scoringVersion: string | null;
+};
+
+const SCORE = {
+  score: jobMatches.score,
+  fewSkills: jobMatches.fewSkills,
+  outdated: sql<JobScore["outdated"]>`CASE
+    WHEN ${jobMatches.score} IS NULL THEN NULL
+    WHEN ${jobMatches.scoringVersion} <> ${SCORING_VERSION} THEN 'rules'
+    WHEN ${jobMatches.jobVersion} <> ${jobs.contentVersion} THEN 'posting' END`,
+  scoringVersion: jobMatches.scoringVersion,
+};
 
 const NEWEST: SQL[] = [sql`${jobs.postedAt} DESC NULLS LAST`, sql`${jobs.id}`];
 /** Scores based on very few skills say little, so they come after the others. */
@@ -62,6 +79,7 @@ export type JobSummary = Pick<
   | "source"
   | "url"
   | "seniority"
+  | "isEnglish"
   | "postedAt"
   | "closedAt"
 > &
@@ -78,16 +96,28 @@ function suits({ mid, senior, roles }: JobFilters): SQL {
   )!;
 }
 
-/**
- * One page of postings, how many there are in all, and how many more there would be with every
- * level and kind of job.
- */
+/** In the US and in English, as far as we know: postings we can't tell about are never hidden. */
+const DOMESTIC = sql`(${jobs.isUs} IS NOT FALSE AND ${jobs.isEnglish} IS NOT FALSE)`;
+
+export type JobPage = {
+  jobs: JobSummary[];
+  total: number;
+  /** How many more there would be with every level and kind of job. */
+  hidden: number;
+  /** How many more there would be with other countries and languages. */
+  abroad: number;
+  /** The page shown: the last one, if the filters ask for one past the end. */
+  page: number;
+  pages: number;
+};
+
 export async function listJobs(
   userId: string,
   filters: JobFilters,
-): Promise<{ jobs: JobSummary[]; total: number; hidden: number }> {
-  const { q, board, source, status, sort, min, remote, page } = filters;
+): Promise<JobPage> {
+  const { q, board, source, status, sort, min, remote, intl } = filters;
   const suitable = suits(filters);
+  const nearby = intl ? sql`TRUE` : DOMESTIC;
   const where = and(
     board ? eq(jobs.boardId, board) : undefined,
     source ? eq(jobs.source, source) : undefined,
@@ -105,7 +135,7 @@ export async function listJobs(
     ),
   );
   const db = getDb();
-  const [rows, [{ total, hidden }]] = await Promise.all([
+  const fetchPage = (page: number) =>
     db
       .select({
         // Not the description: a page of them is large, and the list doesn't show it.
@@ -117,25 +147,28 @@ export async function listJobs(
         source: jobs.source,
         url: jobs.url,
         seniority: jobs.seniority,
+        isEnglish: jobs.isEnglish,
         postedAt: jobs.postedAt,
         closedAt: jobs.closedAt,
         applicationId: applications.id,
-        score: jobMatches.score,
-        fewSkills: jobMatches.fewSkills,
+        ...SCORE,
       })
       .from(jobs)
       .innerJoin(trackedBoards, visibleTo(userId))
       .leftJoin(applications, savedBy(userId))
       .leftJoin(resumes, activeResume(userId))
       .leftJoin(jobMatches, scoredFor(userId))
-      .where(and(where, suitable))
+      .where(and(where, suitable, nearby))
       .orderBy(...(sort === "best" ? BEST : NEWEST))
       .limit(PAGE_SIZE)
-      .offset((page - 1) * PAGE_SIZE),
+      .offset((page - 1) * PAGE_SIZE);
+  const [rows, [{ total, hidden, abroad }]] = await Promise.all([
+    fetchPage(filters.page),
     db
       .select({
-        total: sql<number>`count(*) FILTER (WHERE ${suitable})`.mapWith(Number),
-        hidden: sql<number>`count(*) FILTER (WHERE ${not(suitable)})`.mapWith(Number),
+        total: sql<number>`count(*) FILTER (WHERE ${suitable} AND ${nearby})`.mapWith(Number),
+        hidden: sql<number>`count(*) FILTER (WHERE ${not(suitable)} AND ${nearby})`.mapWith(Number),
+        abroad: sql<number>`count(*) FILTER (WHERE ${suitable} AND NOT ${nearby})`.mapWith(Number),
       })
       .from(jobs)
       .innerJoin(trackedBoards, visibleTo(userId))
@@ -143,7 +176,16 @@ export async function listJobs(
       .leftJoin(jobMatches, scoredFor(userId))
       .where(where),
   ]);
-  return { jobs: rows, total, hidden };
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const page = Math.min(filters.page, pages);
+  return {
+    jobs: page === filters.page ? rows : await fetchPage(page),
+    total,
+    hidden,
+    abroad,
+    page,
+    pages,
+  };
 }
 
 export async function getJob(
@@ -154,8 +196,7 @@ export async function getJob(
     .select({
       ...getTableColumns(jobs),
       applicationId: applications.id,
-      score: jobMatches.score,
-      fewSkills: jobMatches.fewSkills,
+      ...SCORE,
     })
     .from(jobs)
     .innerJoin(trackedBoards, visibleTo(userId))

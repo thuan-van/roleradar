@@ -9,7 +9,7 @@ import { getJob } from "@/server/jobs";
 
 import { LocalTime } from "../../local-time";
 import { JobActions } from "../job-actions";
-import { LevelBadge, ScoreBadge } from "../score-badge";
+import { LanguageBadge, LevelBadge, ScoreBadge } from "../score-badge";
 
 export const metadata: Metadata = { title: "Posting · RoleRadar" };
 
@@ -33,8 +33,9 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
       </h1>
       <p className="mt-1 break-words text-neutral-600">
         {[job.company, job.department, job.location].filter(Boolean).join(" · ")}
-        <ScoreBadge score={job.score} fewSkills={job.fewSkills} />
+        <ScoreBadge {...job} />
         <LevelBadge seniority={job.seniority} />
+        <LanguageBadge isEnglish={job.isEnglish} />
       </p>
       <p className="mt-1 text-sm text-neutral-500">
         {job.postedAt && (
