@@ -396,3 +396,46 @@ On a laptop, with made-up data: scoring took 17 to 91 ms per posting, depending 
 - **Runs often end with work left:** run more often, or skip users who haven't signed in lately.
 - **Matches take a large share of the database:** store only the best ones per user.
 - **Users can dismiss postings in the feed:** move triage to the user and posting, without the resume.
+
+---
+
+## ADR-012: Deployment: free plans, startup checks, and waking a sleeping server
+
+**Date:** 2026-12-15 · **Status:** Accepted · **Changes:** limits on reading PDFs (ADR-007), request timeouts (ADR-008, ADR-010)
+
+### Context
+The app must run for $0 a month on Neon, Render, Vercel and GitHub Actions. Free plans bring limits that a laptop doesn't have. Render's service sleeps after 15 idle minutes, takes about a minute to wake, and has 512 MB, a tenth of a CPU and 5 GB of outbound traffic a month. The app also has several secrets, and a missing or weak one could quietly leave it open.
+
+### Decisions
+1. **An unsafe production server doesn't start.** Both services check their settings first: required values, secret length and variety, secrets that repeat each other, encrypted connections, no test-only addresses. Messages name the setting, never its value. On Render the checks run even if `ENVIRONMENT` was forgotten. Builds, development and tests need no production settings.
+2. **`CRON_SECRET` may be missing but not weak.** Without it only the scheduled endpoint is closed, as in ADR-011.
+3. **Wake FastAPI first, then send the request once.** Next.js repeats a harmless `GET /livez` for up to 75 seconds. Retrying the real request could pay for suggestions twice, and its 60-second token could expire while it waited. The wait comes before reserving a suggestion or claiming a board.
+4. **No pings to keep the server awake.** Render discourages them, and they would use nearly all of the 750 free hours.
+5. **`/livez` is separate from `/health`.** Render polls `/livez`, which ignores the database. Otherwise a Neon outage would make Render restart a healthy server over and over, and the polling would keep Neon awake. `/health` still checks the database.
+6. **No CORS and no list of allowed origins.** No browser calls FastAPI, so allowing any origin would only weaken it. It answers only to its own host names, and describes its API only in development.
+7. **Remote database connections always check the certificate in Next.js.** postgres.js takes `sslmode=require` to mean "encrypt, but trust anyone". We also remove Neon's `channel_binding` from the URL, because postgres.js passes it to the server as a setting and PostgreSQL refuses the connection.
+8. **Migrations are run by hand, from the committed files, over Neon's direct connection.** `pnpm db:migrate` reads no `.env` file, and refuses a pooled address or a database made with `db:push`. They run before the code that needs them, so they should only add things.
+9. **FastAPI's database login can't read any table.** It only checks that the database answers.
+10. **Render builds from `render.yaml` with its own Python, not Docker.** CI and Render install the same locked versions, with hashes.
+11. **PDFs are read one at a time, in 384 MB and 30 seconds.** Four at once with 1 GB each could crash a 512 MB server. The limit on CPU time stays at 10 seconds.
+12. **FastAPI compresses its replies**, because syncing many boards would otherwise use up the free traffic.
+13. **Only production is deployed on Vercel.** Previews would need the production secrets and database.
+
+### Tradeoffs we accept
+- The first action after a quiet period can take over a minute. During a real outage, users wait 75 seconds for the error.
+- Vercel deploys without waiting for CI, unlike Render.
+- Someone has to remember to run migrations.
+- Uploads queue behind each other, so several at once may time out.
+- Next.js reports unsafe settings as an error 500 on every page. The reason is only in the logs.
+- One Render worker, because the burst limits are in memory (ADR-009).
+- Sign-up and login have no rate limit.
+
+### Not measured yet
+Nothing has been deployed. TLS and pooling on Neon, the real time to wake, memory use, compressed traffic and the length of a scheduled run are still unknown. Traffic without compression is estimated from ADR-010's board sizes: about 2.4 GB a month for 15 boards, and 16 GB for 100.
+
+### Revisit when
+- **It's deployed:** record those measurements, then set the limits in `cron.ts` from them (ADR-011).
+- **The link is shared widely:** add rate limits to sign-up and login first.
+- **Traffic nears 5 GB a month:** sync every 12 hours, or skip boards that haven't changed.
+- **The wait bothers people:** pay for a Render instance that doesn't sleep.
+- **Someone forgets a migration:** run them from a workflow that needs approval.
