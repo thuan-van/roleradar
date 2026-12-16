@@ -68,7 +68,9 @@ class BoardResponse(StrictModel):
 
 @lru_cache
 def get_board_limiter() -> RequestLimiter:
-    return RequestLimiter(per_minute=10, max_running=3)
+    # "Sync all" downloads every board a user follows in a row: MAX_TRACKED_BOARDS (20) in
+    # frontend/src/lib/boards/result.ts. Still only one at a time per user.
+    return RequestLimiter(per_minute=30, max_running=3)
 
 
 async def get_http_client() -> AsyncIterator[httpx.AsyncClient]:

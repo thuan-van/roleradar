@@ -10,6 +10,7 @@ import { requireUser } from "@/server/current-user";
 import { LocalTime } from "../../local-time";
 import { AddBoards } from "./add-boards";
 import { BoardActions } from "./board-actions";
+import { SyncAll } from "./sync-all";
 
 /** Seconds. Waiting for FastAPI to wake (WAKE_MS in backend-client.ts), then the work itself. */
 export const maxDuration = 150;
@@ -49,6 +50,13 @@ export default async function BoardsPage() {
             {boards.length} of {MAX_TRACKED_BOARDS}
           </span>
         </h2>
+        {boards.length > 0 && (
+          <SyncAll
+            boards={boards
+              .filter(({ isPaused }) => !isPaused)
+              .map(({ id, company }) => ({ id, company }))}
+          />
+        )}
         {boards.length === 0 ? (
           <p className="mt-2 text-sm text-neutral-500">None yet</p>
         ) : (

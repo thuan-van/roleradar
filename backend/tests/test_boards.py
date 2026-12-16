@@ -3,8 +3,10 @@
 import asyncio
 import html
 import json
+import re
 import time
 from collections.abc import Callable
+from pathlib import Path
 
 import httpx
 import jwt
@@ -24,6 +26,7 @@ from app.main import create_app
 from app.suggestions.limits import RequestLimiter
 
 SECRET = "x" * 32
+REPO = Path(__file__).resolve().parents[2]
 
 
 def greenhouse_job(**changes: object) -> dict:
@@ -309,3 +312,13 @@ def test_our_own_limit():
 def test_the_test_setting_cannot_point_elsewhere(url):
     with pytest.raises(ValidationError):
         Settings(_env_file=None, job_boards_base_url=url)
+
+
+def test_every_board_a_user_follows_can_be_synced_in_a_row():
+    limiter = get_board_limiter.__wrapped__()
+    source = (REPO / "frontend/src/lib/boards/result.ts").read_text(encoding="utf-8")
+    followed = re.search(r"MAX_TRACKED_BOARDS = (\d+);", source)
+    assert followed is not None
+    for _ in range(int(followed[1])):
+        with limiter.slot("user"):
+            pass
