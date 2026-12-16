@@ -9,7 +9,7 @@ export default defineConfig({
   test: {
     include: ["src/**/*.db.test.ts"],
     globalSetup: "./e2e/global-setup.ts",
-    env: { DATABASE_URL: E2E_DATABASE_URL },
+    env: { DATABASE_URL: E2E_DATABASE_URL, AUTH_SECRET: "db-test-only-auth-secret" },
     fileParallelism: false,
   },
 });

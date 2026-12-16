@@ -3,9 +3,10 @@ import { createServer, type RequestListener } from "node:http";
 import type { AddressInfo } from "node:net";
 import { promisify } from "node:util";
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 
 import { CRON_SECRET } from "./env";
+import { test } from "./test";
 
 const APP_URL = "http://localhost:3200";
 const BACKEND_URL = "http://localhost:8200";

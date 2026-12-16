@@ -1,8 +1,9 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import postgres from "postgres";
 
 import { E2E_DATABASE_URL } from "./env";
 import { formError, signUp, submit } from "./helpers";
+import { test } from "./test";
 
 const sql = postgres(E2E_DATABASE_URL, { max: 1 });
 

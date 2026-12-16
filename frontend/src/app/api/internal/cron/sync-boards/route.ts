@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 
 import { checkCronSecret } from "@/lib/auth/cron-secret";
 import { cronBackendFetch } from "@/server/backend-client";
-import { logFailure } from "@/server/board-sync";
 import { runScheduledSync } from "@/server/cron";
+import { logFailure } from "@/server/log-failure";
 
 export const dynamic = "force-dynamic";
 /** Seconds. Longer than RUN_MS in cron.ts. Vercel's free plan would allow 300. */

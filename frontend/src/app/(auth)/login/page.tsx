@@ -1,16 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { RATE_LIMITED_CODE, TOO_MANY_LOGINS } from "@/lib/auth/messages";
 import { logIn } from "@/server/auth-actions";
 
 import { AuthForm } from "../auth-form";
 
 export const metadata: Metadata = { title: "Log in · RoleRadar" };
 
-/** Auth.js sends failed GitHub logins here with ?error=<code>. */
-function oauthErrorMessage(code: string | string[] | undefined): string | undefined {
-  if (!code) return undefined;
-  return code === "OAuthAccountNotLinked"
+type Param = string | string[] | undefined;
+
+/** Auth.js sends failed logins that didn't use our form here, such as GitHub's. */
+function loginErrorMessage(error: Param, code: Param): string | undefined {
+  if (!error) return undefined;
+  if (code === RATE_LIMITED_CODE) return TOO_MANY_LOGINS;
+  return error === "OAuthAccountNotLinked"
     ? "That email already has an account. Log in with your email and password."
     : "Login failed. Please try again.";
 }
@@ -18,9 +22,9 @@ function oauthErrorMessage(code: string | string[] | undefined): string | undefi
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string | string[] }>;
+  searchParams: Promise<{ error?: Param; code?: Param }>;
 }) {
-  const { error } = await searchParams;
+  const { error, code } = await searchParams;
 
   return (
     <>
@@ -29,7 +33,7 @@ export default async function LoginPage({
         action={logIn}
         submitLabel="Log in"
         passwordAutoComplete="current-password"
-        initialError={oauthErrorMessage(error)}
+        initialError={loginErrorMessage(error, code)}
       />
       <p className="mt-4 text-sm text-neutral-600">
         No account yet?{" "}

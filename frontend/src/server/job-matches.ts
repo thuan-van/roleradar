@@ -8,7 +8,7 @@ import type { NewJobMatch } from "@/db/schema";
 import { parseJob } from "@/lib/matching/input";
 
 import type { BackendFetch } from "./backend-client";
-import { logFailure } from "./board-sync";
+import { logFailure } from "./log-failure";
 import { getActiveResume } from "./resumes";
 import { withUserLock } from "./user-lock";
 

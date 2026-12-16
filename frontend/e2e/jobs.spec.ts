@@ -1,8 +1,9 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 
 import { E2E_DATABASE_URL } from "./env";
 import { printPdf, signUp, upload } from "./helpers";
+import { test } from "./test";
 
 const BOARDS = "http://localhost:8400";
 

@@ -1,8 +1,9 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { type APIRequestContext, expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 
 import { CRON_SECRET, E2E_DATABASE_URL } from "./env";
 import { printPdf, signUp, upload } from "./helpers";
+import { test } from "./test";
 
 const ENDPOINT = "/api/internal/cron/sync-boards";
 const ANTHROPIC = "http://localhost:8300";

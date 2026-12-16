@@ -6,7 +6,7 @@ import { z } from "zod";
 import { parseBoard } from "@/lib/boards/input";
 import { boardErrorMessage, MAX_TRACKED_BOARDS } from "@/lib/boards/result";
 import { backendFetch, wakeBackend } from "@/server/backend-client";
-import { fetchBoard, logFailure, syncClaimedBoard } from "@/server/board-sync";
+import { fetchBoard, syncClaimedBoard } from "@/server/board-sync";
 import {
   claimSync,
   pauseBoard,
@@ -15,6 +15,7 @@ import {
   untrackBoard,
 } from "@/server/boards";
 import { requireUser } from "@/server/current-user";
+import { logFailure } from "@/server/log-failure";
 
 /*
  * Server actions are public endpoints: anyone can call them with any arguments. Each one

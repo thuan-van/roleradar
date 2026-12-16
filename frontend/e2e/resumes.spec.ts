@@ -1,6 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 import { formError, printPdf, signUp, upload } from "./helpers";
+import { test } from "./test";
 
 const list = (page: Page) => page.getByRole("list", { name: "Your resumes" });
 const row = (page: Page, name: string) => list(page).getByRole("listitem").filter({ hasText: name });

@@ -58,6 +58,8 @@ export default defineConfig({
         AUTH_TRUST_HOST: "true",
         INTERNAL_JWT_SECRET,
         CRON_SECRET,
+        // Each test sends its own address, so they don't use up each other's. See e2e/test.ts.
+        TRUSTED_IP_HEADER: "x-real-ip",
         // Blank, so keys in a developer's .env.local don't turn GitHub login on.
         AUTH_GITHUB_ID: "",
         AUTH_GITHUB_SECRET: "",

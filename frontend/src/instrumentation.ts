@@ -11,4 +11,7 @@ export function register() {
   if (!process.env.CRON_SECRET) {
     console.warn("CRON_SECRET is not set, so scheduled syncing is off.");
   }
+  if (!process.env.VERCEL && !process.env.TRUSTED_IP_HEADER) {
+    console.warn("TRUSTED_IP_HEADER is not set, so all visitors share the same rate limits.");
+  }
 }

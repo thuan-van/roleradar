@@ -1,6 +1,7 @@
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Page } from "@playwright/test";
 
 import { printPdf, signUp, upload } from "./helpers";
+import { test } from "./test";
 
 const ANTHROPIC = "http://localhost:8300";
 const ORIGINAL = "Helped build a checkout service in Python and Postgres";

@@ -5,7 +5,7 @@ import { and, eq, lte, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 
 import type { BackendFetch } from "./backend-client";
-import { logFailure, syncClaimedBoard } from "./board-sync";
+import { syncClaimedBoard } from "./board-sync";
 import { claimDueBoard, deleteExpiredPostings, hasDueBoard } from "./boards";
 import {
   deleteInactiveMatches,
@@ -13,6 +13,7 @@ import {
   listBacklogs,
   scoreEveryone,
 } from "./job-matches";
+import { logFailure } from "./log-failure";
 
 /*
  * One scheduled run: tidy up, sync the boards that are due, score new postings. Each run does a

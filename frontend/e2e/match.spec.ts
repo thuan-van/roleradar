@@ -1,6 +1,7 @@
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Page } from "@playwright/test";
 
 import { formError, printPdf, signUp, upload } from "./helpers";
+import { test } from "./test";
 
 const JOB = `Build the payments platform with us.
 Requirements:

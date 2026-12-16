@@ -10,17 +10,13 @@ import {
 
 import type { BackendFetch } from "./backend-client";
 import { type ClaimedBoard, failSync, finishSync } from "./boards";
+import { logFailure } from "./log-failure";
 
 /* Downloading a board and saving it: the part that manual and scheduled syncs share. */
 
 // FastAPI gives up on the board after 25 seconds (DEADLINE_SECONDS in client.py), then needs a
 // few more to clean a large one. Must stay under CLAIM_MINUTES in boards.ts.
 const FETCH_TIMEOUT_MS = 40_000;
-
-export function logFailure(action: string, error: unknown) {
-  // Messages can include query parameters or resume text, so log only the error type.
-  console.error(`${action} failed:`, error instanceof Error ? error.name : "unknown error");
-}
 
 export async function fetchBoard(
   { source, token }: BoardRef,

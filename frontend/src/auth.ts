@@ -8,8 +8,11 @@ import Credentials from "next-auth/providers/credentials";
 import GitHub from "next-auth/providers/github";
 
 import { getDb, schema } from "@/db";
+import { clientIp } from "@/lib/auth/client-ip";
+import { RATE_LIMITED_CODE } from "@/lib/auth/messages";
 import { verifyPassword } from "@/lib/auth/password";
 import { credentialsSchema } from "@/lib/auth/validation";
+import { refundLoginAttempt, takeLoginAttempt } from "@/server/rate-limit";
 
 const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
 
@@ -18,11 +21,22 @@ export function isGitHubEnabled(): boolean {
   return Boolean(process.env.AUTH_GITHUB_ID && process.env.AUTH_GITHUB_SECRET);
 }
 
+/** Auth.js puts the code in the URL when the login didn't come from our form. */
+export class RateLimitedSignin extends CredentialsSignin {
+  code = RATE_LIMITED_CODE;
+}
+
 const credentialsProvider = Credentials({
   credentials: { email: { type: "email" }, password: { type: "password" } },
-  async authorize(input) {
+  async authorize(input, request) {
     const parsed = credentialsSchema.safeParse(input);
     if (!parsed.success) return null;
+
+    // Checked here, not in the login action, because Auth.js also accepts logins at
+    // /api/auth/callback/credentials. Comes before the lookup, so known and unknown emails are
+    // treated the same, and before the password check, so simultaneous guesses all count.
+    const ip = clientIp(request.headers);
+    if (!(await takeLoginAttempt(ip, parsed.data.email))) throw new RateLimitedSignin();
 
     const [user] = await getDb()
       .select({
@@ -39,6 +53,7 @@ const credentialsProvider = Credentials({
     // Runs even when there is no such user, so timing doesn't reveal which emails exist.
     const valid = await verifyPassword(parsed.data.password, user?.passwordHash);
     if (!user || !valid) return null;
+    await refundLoginAttempt(ip, parsed.data.email);
     return { id: user.id, name: user.name, email: user.email, image: user.image };
   },
 });
