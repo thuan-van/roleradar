@@ -16,7 +16,7 @@ import {
 } from "drizzle-orm";
 
 import { getDb, schema } from "@/db";
-import type { Job, JobSeniority } from "@/db/schema";
+import type { ApplicationStatus, Job, JobSeniority } from "@/db/schema";
 import { type JobFilters, PAGE_SIZE, searchPatterns } from "@/lib/jobs/filters";
 import { SCORING_VERSION } from "@/lib/matching/report";
 
@@ -26,7 +26,7 @@ import { SCORING_VERSION } from "@/lib/matching/report";
  * another board and one that doesn't exist are indistinguishable to the caller (null).
  */
 
-const { applications, jobMatches, jobs, resumes, trackedBoards } = schema;
+const { applications, jobMatches, jobs, matchReports, resumes, trackedBoards } = schema;
 
 const visibleTo = (userId: string) =>
   and(eq(trackedBoards.boardId, jobs.boardId), eq(trackedBoards.userId, userId));
@@ -49,7 +49,14 @@ export type JobScore = {
   /** Why the score is out of date: older scoring rules, or the posting's text changed since. */
   outdated: "rules" | "posting" | null;
   scoringVersion: string | null;
+  /** What the posting asks for and the resume lacks. Null if it hasn't been scored. */
+  missingSkills: string[] | null;
+  /** A saved report that explains this very score, so it needn't be made again. */
+  reportId: string | null;
 };
+
+/** The user's own application for the posting, if they saved it. */
+export type JobStage = { applicationId: string | null; stage: ApplicationStatus | null };
 
 const SCORE = {
   score: jobMatches.score,
@@ -59,7 +66,20 @@ const SCORE = {
     WHEN ${jobMatches.scoringVersion} <> ${SCORING_VERSION} THEN 'rules'
     WHEN ${jobMatches.jobVersion} <> ${jobs.contentVersion} THEN 'posting' END`,
   scoringVersion: jobMatches.scoringVersion,
+  missingSkills: jobMatches.missingSkills,
+  // Reports are linked to applications, not postings, so only a saved posting can have one. The
+  // same score is required because a report can also be about a description the user pasted.
+  reportId: sql<string | null>`(
+    SELECT ${matchReports.id} FROM ${matchReports}
+    WHERE ${matchReports.applicationId} = ${applications.id}
+      AND ${matchReports.userId} = ${applications.userId}
+      AND ${matchReports.resumeId} = ${resumes.id}
+      AND ${matchReports.scoringVersion} = ${SCORING_VERSION}
+      AND ${matchReports.score} = ${jobMatches.score}
+      AND ${jobMatches.jobVersion} = ${jobs.contentVersion}
+    ORDER BY ${matchReports.createdAt} DESC LIMIT 1)`,
 };
+const STAGE = { applicationId: applications.id, stage: applications.status };
 
 const NEWEST: SQL[] = [sql`${jobs.postedAt} DESC NULLS LAST`, sql`${jobs.id}`];
 /** Scores based on very few skills say little, so they come after the others. */
@@ -83,7 +103,8 @@ export type JobSummary = Pick<
   | "postedAt"
   | "closedAt"
 > &
-  JobScore & { applicationId: string | null };
+  JobScore &
+  JobStage;
 
 /** The levels and kinds of job to show. Postings that aren't classified yet are never hidden. */
 function suits({ mid, senior, roles }: JobFilters): SQL {
@@ -150,7 +171,7 @@ export async function listJobs(
         isEnglish: jobs.isEnglish,
         postedAt: jobs.postedAt,
         closedAt: jobs.closedAt,
-        applicationId: applications.id,
+        ...STAGE,
         ...SCORE,
       })
       .from(jobs)
@@ -191,11 +212,11 @@ export async function listJobs(
 export async function getJob(
   userId: string,
   id: string,
-): Promise<(Job & JobScore & { applicationId: string | null }) | null> {
+): Promise<(Job & JobScore & JobStage) | null> {
   const [row] = await getDb()
     .select({
       ...getTableColumns(jobs),
-      applicationId: applications.id,
+      ...STAGE,
       ...SCORE,
     })
     .from(jobs)

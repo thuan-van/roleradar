@@ -82,6 +82,7 @@ test("a scheduled run syncs boards and ranks the feed, without an LLM", async ({
   await expect(postings(page).first()).toContainText(/Match \d+/);
   await expect(postings(page).last()).not.toContainText("Match");
 
+  await page.getByText("More filters").click();
   await page.getByLabel("Minimum score").fill("1");
   await page.getByRole("button", { name: "Search" }).click();
   await expect(postings(page)).toHaveCount(1);
@@ -111,7 +112,7 @@ test("new postings can be scored without waiting, with the same score as a repor
   await page.getByRole("button", { name: "Score new and outdated postings" }).click();
   await expect(page.getByText("Every open posting has been checked.")).toBeVisible();
 
-  await designer.getByRole("button", { name: "Score my resume: Product Designer" }).click();
+  await designer.getByRole("button", { name: "Why this score: Product Designer" }).click();
   await page.waitForURL(/\/match\/[0-9a-f-]{36}$/);
   await expect(page.getByLabel("Match score")).toContainText(badge!.replace("Match ", ""));
   // The report says why a job that isn't engineering scores low.

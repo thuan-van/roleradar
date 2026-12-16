@@ -39,6 +39,10 @@ test("one click opens the scored feed, and every page works without FastAPI", as
   // The companies don't exist, so there must be no link to a site that can't load.
   await expect(postings.first()).toContainText("Demo posting");
   await expect(page.locator('a[href*=".example"]')).toHaveCount(0);
+  // It says what's missing and how far the application got, and every score can be explained.
+  await expect(postings.first()).toContainText("Missing: Kubernetes");
+  await expect(postings.first()).toContainText("Interview");
+  await expect(page.getByRole("link", { name: /^Why this score/ })).toHaveCount(4);
 
   await page.goto(`${DEMO_URL}/match`);
   await page.getByRole("link", { name: "Software Engineer, New Grad" }).first().click();
@@ -50,7 +54,8 @@ test("controls that change something are off", async ({ page }) => {
   await page.goto(DEMO_URL);
   await page.getByRole("button", { name: "Try the live demo" }).click();
   await expect(page).toHaveURL(`${DEMO_URL}/jobs`);
-  await expect(page.getByRole("button", { name: /^Score my resume/ }).first()).toBeDisabled();
+  await page.goto(`${DEMO_URL}/jobs?mid=1`);
+  await expect(page.getByRole("button", { name: /^Why this score/ }).first()).toBeDisabled();
   await page.goto(`${DEMO_URL}/resumes`);
   await expect(page.getByRole("button", { name: "Upload" })).toBeDisabled();
   await expect(page.getByRole("button", { name: /^Delete/ })).toBeDisabled();

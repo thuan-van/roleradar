@@ -6,7 +6,12 @@ const BADGE =
   "ml-2 inline-block rounded px-1.5 py-0.5 align-middle text-xs font-normal tracking-normal";
 
 /** How well a posting fits the active resume. Nothing if it hasn't been scored, or can't be. */
-export function ScoreBadge({ score, fewSkills, outdated, scoringVersion }: JobScore) {
+export function ScoreBadge({
+  score,
+  fewSkills,
+  outdated,
+  scoringVersion,
+}: Pick<JobScore, "score" | "fewSkills" | "outdated" | "scoringVersion">) {
   if (score === null) return null;
   if (outdated) {
     const reason =
@@ -35,6 +40,24 @@ export function ScoreBadge({ score, fewSkills, outdated, scoringVersion }: JobSc
       Match {score}
       {fewSkills && " · limited info"}
     </span>
+  );
+}
+
+const SHOWN_SKILLS = 3;
+
+/** What holds the score back. Nothing for an outdated score, whose list may be wrong too. */
+export function MissingSkills({
+  score,
+  missingSkills,
+  outdated,
+}: Pick<JobScore, "score" | "missingSkills" | "outdated">) {
+  if (score === null || outdated || !missingSkills?.length) return null;
+  const more = missingSkills.length - SHOWN_SKILLS;
+  return (
+    <p className="mt-1 text-sm break-words text-amber-800">
+      Missing: {missingSkills.slice(0, SHOWN_SKILLS).join(", ")}
+      {more > 0 && ` and ${more} more`}
+    </p>
   );
 }
 

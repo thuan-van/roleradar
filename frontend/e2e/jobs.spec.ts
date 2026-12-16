@@ -70,6 +70,7 @@ test("follow companies, filter postings, save one and score it", async ({ page, 
   await page.getByRole("link", { name: "Clear" }).click();
   await expect(page).toHaveURL(/\/jobs$/);
 
+  await page.getByText("More filters").click();
   await page.getByLabel("Source").selectOption("Lever");
   await page.getByRole("button", { name: "Search" }).click();
   await expect(postings(page)).toHaveCount(1);
@@ -97,9 +98,16 @@ test("follow companies, filter postings, save one and score it", async ({ page, 
 
   await page.getByRole("button", { name: "Save: Software Engineer, New Grad" }).click();
   await expect(page.getByRole("link", { name: /^View application/ })).toBeVisible();
-  await page.getByRole("button", { name: "Score my resume: Software Engineer, New Grad" }).click();
+  const posting = page.url();
+  const why = /^(Why this score|Score my resume): Software Engineer, New Grad$/;
+  await page.getByRole("button", { name: why }).click();
   await page.waitForURL(/\/match\/[0-9a-f-]{36}$/);
   await expect(page.getByLabel("Match score")).toBeVisible();
+  // Asking again opens the same report instead of making another.
+  const report = page.url();
+  await page.goto(posting);
+  await page.getByRole("link", { name: "Why this score: Software Engineer, New Grad" }).click();
+  await expect(page).toHaveURL(report);
   await page.getByRole("link", { name: "Software Engineer, New Grad at Stripe" }).click();
   await expect(page.getByText("Added as Saved")).toBeVisible();
   await page.goto("/dashboard");

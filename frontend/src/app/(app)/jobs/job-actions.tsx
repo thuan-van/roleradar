@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
+import type { ApplicationStatus } from "@/db/schema";
+import { STATUS_LABELS } from "@/lib/applications/status";
 import { isDemoUrl } from "@/lib/jobs/demo-posting";
 import { saveJobAction } from "@/server/application-actions";
 import { scoreJobAction } from "@/server/match-actions";
@@ -22,12 +24,19 @@ export function JobActions({
   jobId,
   title,
   applicationId,
+  stage,
   applyUrl,
+  hasScore,
+  reportId,
 }: {
   jobId: string;
   title: string;
   applicationId: string | null;
+  stage: ApplicationStatus | null;
   applyUrl: string | null;
+  /** It has an up-to-date score, so a report explains it instead of working it out. */
+  hasScore: boolean;
+  reportId: string | null;
 }) {
   const readOnly = useReadOnly();
   const router = useRouter();
@@ -75,16 +84,16 @@ export function JobActions({
             aria-label={`Apply on Company Site: ${title} (opens in a new tab)`}
             className="rounded-lg bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-neutral-700"
           >
-            Apply on Company Site <span aria-hidden>↗</span>
+            Apply <span aria-hidden>↗</span>
           </a>
         )}
         {applicationId ? (
           <Link
             href={`/applications/${applicationId}`}
-            aria-label={`View application: ${title}`}
-            className="px-3 py-1.5 text-sm text-emerald-700 underline"
+            aria-label={`View application (${STATUS_LABELS[stage ?? "saved"]}): ${title}`}
+            className={`px-3 py-1.5 text-sm underline ${stage === "rejected" ? "text-neutral-500" : "text-emerald-700"}`}
           >
-            Saved
+            {STATUS_LABELS[stage ?? "saved"]}
           </Link>
         ) : (
           <button
@@ -97,15 +106,21 @@ export function JobActions({
             {saving ? "Saving…" : "Save"}
           </button>
         )}
-        <button
-          type="button"
-          onClick={score}
-          disabled={scoring || readOnly}
-          aria-label={`Score my resume: ${title}`}
-          className={BUTTON}
-        >
-          {scoring ? "Scoring…" : "Score my resume"}
-        </button>
+        {reportId ? (
+          <Link href={`/match/${reportId}`} aria-label={`Why this score: ${title}`} className={BUTTON}>
+            Why this score?
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={score}
+            disabled={scoring || readOnly}
+            aria-label={`${hasScore ? "Why this score" : "Score my resume"}: ${title}`}
+            className={BUTTON}
+          >
+            {scoring ? "Scoring…" : hasScore ? "Why this score?" : "Score my resume"}
+          </button>
+        )}
       </div>
       {scoring && <WakingNote />}
       {error && (

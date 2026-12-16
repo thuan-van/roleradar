@@ -7,10 +7,10 @@ import { isDemoUrl } from "@/lib/jobs/demo-posting";
 import { requireUser } from "@/server/current-user";
 import { getJob } from "@/server/jobs";
 
-import { LocalTime } from "../../local-time";
 import { JobActions } from "../job-actions";
 import { BackToList } from "../return-to-list";
-import { LanguageBadge, LevelBadge, ScoreBadge } from "../score-badge";
+import { LanguageBadge, LevelBadge, MissingSkills, ScoreBadge } from "../score-badge";
+import { TimeAgo } from "../time-ago";
 
 export const metadata: Metadata = { title: "Posting · RoleRadar" };
 
@@ -36,10 +36,11 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
         <LevelBadge seniority={job.seniority} />
         <LanguageBadge isEnglish={job.isEnglish} />
       </p>
+      <MissingSkills {...job} />
       <p className="mt-1 text-sm text-neutral-500">
         {job.postedAt && (
           <>
-            Posted <LocalTime iso={job.postedAt.toISOString()} />
+            Posted <TimeAgo date={job.postedAt} />
           </>
         )}
         {job.postedAt && !isDemoUrl(job.url) && " · "}
@@ -64,6 +65,9 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           jobId={job.id}
           title={job.title}
           applicationId={job.applicationId}
+          stage={job.stage}
+          hasScore={job.score !== null && !job.outdated}
+          reportId={job.reportId}
           applyUrl={job.closedAt ? null : job.url}
         />
       </div>

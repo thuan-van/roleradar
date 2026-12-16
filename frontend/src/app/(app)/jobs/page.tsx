@@ -8,12 +8,12 @@ import { requireUser } from "@/server/current-user";
 import { type JobSummary, listJobs } from "@/server/jobs";
 import { countResumes } from "@/server/resumes";
 
-import { LocalTime } from "../local-time";
 import { JobActions } from "./job-actions";
 import { Pagination } from "./pagination";
 import { RememberPlace } from "./return-to-list";
-import { LanguageBadge, LevelBadge, ScoreBadge } from "./score-badge";
+import { LanguageBadge, LevelBadge, MissingSkills, ScoreBadge } from "./score-badge";
 import { ScorePostings } from "./score-postings";
+import { TimeAgo } from "./time-ago";
 
 export const metadata: Metadata = { title: "Jobs · RoleRadar" };
 
@@ -47,12 +47,13 @@ function JobRow({ job }: { job: JobSummary }) {
         <p className="text-sm break-words text-neutral-600">
           {[job.company, job.department, job.location].filter(Boolean).join(" · ")}
         </p>
+        <MissingSkills {...job} />
         <p className="mt-1 text-xs text-neutral-500">
           {SOURCE_LABELS[job.source]}
           {job.postedAt && (
             <>
               {" "}
-              · Posted <LocalTime iso={job.postedAt.toISOString()} />
+              · Posted <TimeAgo date={job.postedAt} />
             </>
           )}
         </p>
@@ -61,6 +62,9 @@ function JobRow({ job }: { job: JobSummary }) {
         jobId={job.id}
         title={job.title}
         applicationId={job.applicationId}
+        stage={job.stage}
+        hasScore={job.score !== null && !job.outdated}
+        reportId={job.reportId}
         applyUrl={job.closedAt ? null : job.url}
       />
     </li>
@@ -106,12 +110,15 @@ export default async function JobsPage({
           <h1 className="text-2xl font-semibold tracking-tight text-neutral-900">Jobs</h1>
           <p className="mt-1 text-sm text-neutral-600">Postings from the companies you follow.</p>
         </div>
-        <Link
-          href="/jobs/boards"
-          className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700"
-        >
-          Manage companies
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {boards.length > 0 && resumeCount > 0 && <ScorePostings />}
+          <Link
+            href="/jobs/boards"
+            className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700"
+          >
+            Manage companies
+          </Link>
+        </div>
       </div>
 
       {boards.length === 0 ? (
@@ -123,9 +130,7 @@ export default async function JobsPage({
         </p>
       ) : (
         <>
-          {resumeCount > 0 ? (
-            <ScorePostings />
-          ) : (
+          {resumeCount === 0 && (
             <p className="mt-6 text-sm text-neutral-600">
               <Link href="/resumes" className="font-medium text-neutral-900 underline">
                 Upload a resume
@@ -138,85 +143,98 @@ export default async function JobsPage({
           <form
             key={jobsUrl(filters)}
             action="/jobs"
-            className="mt-4 grid items-end gap-4 rounded-xl border border-neutral-200 bg-white p-6 shadow-sm sm:grid-cols-2 lg:grid-cols-5"
+            className="mt-6 rounded-xl border border-neutral-200 bg-white p-4 shadow-sm"
           >
-            <label className={`${LABEL} sm:col-span-2`}>
-              Search
-              <input
-                type="search"
-                name="q"
-                defaultValue={filters.q}
-                maxLength={100}
-                placeholder="Title, team or location"
-                className={INPUT}
-              />
-            </label>
-            <label className={LABEL}>
-              Company
-              <select name="board" defaultValue={filters.board ?? ""} className={INPUT}>
-                <option value="">All</option>
-                {boards.map(({ id, company }) => (
-                  <option key={id} value={id}>
-                    {company}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className={LABEL}>
-              Source
-              <select name="source" defaultValue={filters.source ?? ""} className={INPUT}>
-                <option value="">All</option>
-                {Object.entries(SOURCE_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className={LABEL}>
-              Status
-              <select name="status" defaultValue={filters.status} className={INPUT}>
-                <option value="open">Open</option>
-                <option value="closed">Closed</option>
-                <option value="all">All</option>
-              </select>
-            </label>
-            <label className={LABEL}>
-              Sort by
-              <select name="sort" defaultValue={filters.sort} className={INPUT}>
-                <option value="best">Highest match</option>
-                <option value="newest">Newest</option>
-              </select>
-            </label>
-            <label className={LABEL}>
-              Minimum score
-              <input
-                type="number"
-                name="min"
-                min={1}
-                max={100}
-                defaultValue={filters.min}
-                placeholder="Any"
-                className={INPUT}
-              />
-            </label>
+            <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[2fr_1fr_1fr_auto]">
+              <label className={`${LABEL} col-span-2 sm:col-span-1`}>
+                Search
+                <input
+                  type="search"
+                  name="q"
+                  defaultValue={filters.q}
+                  maxLength={100}
+                  placeholder="Title, team or location"
+                  className={INPUT}
+                />
+              </label>
+              <label className={LABEL}>
+                Company
+                <select name="board" defaultValue={filters.board ?? ""} className={INPUT}>
+                  <option value="">All</option>
+                  {boards.map(({ id, company }) => (
+                    <option key={id} value={id}>
+                      {company}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className={LABEL}>
+                Sort by
+                <select name="sort" defaultValue={filters.sort} className={INPUT}>
+                  <option value="best">Highest match</option>
+                  <option value="newest">Newest</option>
+                </select>
+              </label>
+              <button
+                type="submit"
+                className="col-span-2 h-[42px] rounded-lg bg-neutral-900 px-4 text-sm font-medium text-white hover:bg-neutral-700 sm:col-span-1"
+              >
+                Search
+              </button>
+            </div>
+            <div className="mt-3 flex items-start justify-between gap-4 text-sm">
+              {/* Open when one of them is in use, so no filter is ever hidden. */}
+              <details
+                className="flex-1"
+                open={Boolean(filters.source || filters.status !== "open" || filters.min)}
+              >
+                <summary className="w-fit cursor-pointer text-neutral-600 hover:text-neutral-900">
+                  More filters
+                </summary>
+                <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                  <label className={LABEL}>
+                    Source
+                    <select name="source" defaultValue={filters.source ?? ""} className={INPUT}>
+                      <option value="">All</option>
+                      {Object.entries(SOURCE_LABELS).map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className={LABEL}>
+                    Status
+                    <select name="status" defaultValue={filters.status} className={INPUT}>
+                      <option value="open">Open</option>
+                      <option value="closed">Closed</option>
+                      <option value="all">All</option>
+                    </select>
+                  </label>
+                  <label className={LABEL}>
+                    Minimum score
+                    <input
+                      type="number"
+                      name="min"
+                      min={1}
+                      max={100}
+                      defaultValue={filters.min}
+                      placeholder="Any"
+                      className={INPUT}
+                    />
+                  </label>
+                </div>
+              </details>
+              <Link href="/jobs" className="text-neutral-600 underline">
+                Clear
+              </Link>
+            </div>
             {/* The toggles below, so a search keeps them. */}
             {filters.mid && <input type="hidden" name="mid" value="1" />}
             {filters.senior && <input type="hidden" name="senior" value="1" />}
             {filters.roles === "all" && <input type="hidden" name="roles" value="all" />}
             {filters.remote && <input type="hidden" name="remote" value="1" />}
             {filters.intl && <input type="hidden" name="intl" value="1" />}
-            <div className="flex items-center gap-4 sm:col-span-2 lg:col-span-5">
-              <button
-                type="submit"
-                className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700"
-              >
-                Search
-              </button>
-              <Link href="/jobs" className="text-sm text-neutral-600 underline">
-                Clear
-              </Link>
-            </div>
           </form>
 
           <section aria-labelledby="showing" className="mt-6">
