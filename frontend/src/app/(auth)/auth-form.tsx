@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 
 import type { AuthFormState } from "@/server/auth-actions";
 
@@ -21,6 +21,7 @@ export function AuthForm({
   initialError?: string;
 }) {
   const [state, formAction, pending] = useActionState(action, { error: initialError });
+  const [isShown, setIsShown] = useState(false);
 
   return (
     <form action={formAction} className="space-y-4">
@@ -40,16 +41,28 @@ export function AuthForm({
           className={INPUT}
         />
       </label>
-      <label className="block text-sm font-medium text-neutral-700">
-        Password
-        <input
-          name="password"
-          type="password"
-          autoComplete={passwordAutoComplete}
-          required
-          className={INPUT}
-        />
-      </label>
+      <div>
+        <label className="block text-sm font-medium text-neutral-700">
+          Password
+          <input
+            name="password"
+            type={isShown ? "text" : "password"}
+            autoComplete={passwordAutoComplete}
+            autoCapitalize="none"
+            spellCheck={false}
+            required
+            className={INPUT}
+          />
+        </label>
+        {/* Outside the label, so its text isn't part of the field's name. */}
+        <button
+          type="button"
+          onClick={() => setIsShown(!isShown)}
+          className="mt-1 text-sm text-neutral-600 underline hover:text-neutral-900"
+        >
+          {isShown ? "Hide password" : "Show password"}
+        </button>
+      </div>
       {passwordHint && <p className="text-xs text-neutral-500">{passwordHint}</p>}
       <button
         type="submit"

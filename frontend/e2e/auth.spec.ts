@@ -37,6 +37,22 @@ test("sign up, confirm identity with the backend, log out, log back in", async (
   await expect(page).toHaveURL("/applications");
 });
 
+test("the password can be shown and hidden while typing", async ({ page }) => {
+  for (const path of ["/signup", "/login"]) {
+    await page.goto(path);
+    const password = page.getByLabel("Password");
+    await password.fill("correct horse battery");
+    await expect(password).toHaveAttribute("type", "password");
+    await page.getByRole("button", { name: "Show password" }).click();
+    await expect(password).toHaveAttribute("type", "text");
+    await expect(password).toHaveValue("correct horse battery");
+    await page.getByRole("button", { name: "Hide password" }).click();
+    await expect(password).toHaveAttribute("type", "password");
+    // The button doesn't submit the form.
+    await expect(page).toHaveURL(path);
+  }
+});
+
 test("failed logins look the same whether or not the email exists", async ({ page }) => {
   await sql`INSERT INTO users (id, email) VALUES ('github-only', 'github-only@example.com')`;
   await signUp(page, "grace@example.com");
