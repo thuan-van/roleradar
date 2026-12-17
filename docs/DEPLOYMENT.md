@@ -65,7 +65,7 @@ If the deploy fails with `Value error, …`, the message names the setting to fi
    Leave out `AUTH_TRUST_HOST`: Vercel doesn't need it.
 3. Deploy. If every page returns an error 500, open the function logs. `Refusing to start` lists the settings to fix. Changed settings take effect after a redeploy.
 
-[`vercel.json`](../frontend/vercel.json) skips preview deployments, which would otherwise need the production secrets. Vercel's free plan is for personal, non-commercial use.
+[`vercel.json`](../frontend/vercel.json) deploys only `main`. Other branches would be preview deployments, which need the production secrets. Vercel's free plan is for personal, non-commercial use.
 
 **GitHub login (optional):** create a GitHub OAuth app with the callback URL `https://<app>.vercel.app/api/auth/callback/github`, then add `AUTH_GITHUB_ID` and `AUTH_GITHUB_SECRET`.
 
