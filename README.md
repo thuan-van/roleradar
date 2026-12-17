@@ -2,13 +2,17 @@
 
 **Find the new-grad engineering roles that fit your resume, see why they fit, and track every application.**
 
+**Live demo: [roleradar-tau.vercel.app](https://roleradar-tau.vercel.app)**. Click **Try the live demo** for a read-only account with 25 open sample postings. No login required.
+
+Runs entirely on free tiers: Next.js on **Vercel**, FastAPI on **Render**, PostgreSQL on **Neon**, and scheduled job-board syncing with **GitHub Actions**.
+
 ![The job feed, with match scores, missing skills and application stages](frontend/src/app/screenshot-jobs.png)
 
 - **Discover:** follow companies on Greenhouse and Lever. Early-career engineering roles in the US come first, ranked by how well they match your resume.
 - **Understand:** every score comes with its reasons: the skills you have, the ones you're missing, and every point taken off.
 - **Track:** move applications from saved to offer, and see which ones have gone quiet.
 
-**Status:** tested end to end, not deployed yet. [Try it locally with demo data](#try-it-with-demo-data), or [deploy it for free](docs/DEPLOYMENT.md).
+**Status:** live and tested end to end. You can also [run it locally with demo data](#try-it-with-demo-data), or [deploy your own for free](docs/DEPLOYMENT.md).
 
 ## Engineering highlights
 
