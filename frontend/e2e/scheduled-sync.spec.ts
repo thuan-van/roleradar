@@ -2,7 +2,7 @@ import { type APIRequestContext, expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 
 import { CRON_SECRET, E2E_DATABASE_URL } from "./env";
-import { printPdf, signUp, upload } from "./helpers";
+import { follow, printPdf, signUp, upload } from "./helpers";
 import { test } from "./test";
 
 const ENDPOINT = "/api/internal/cron/sync-boards";
@@ -24,12 +24,6 @@ async function runSchedule(request: APIRequestContext) {
     if (!body.more) return;
   }
   throw new Error("The scheduled sync never finished");
-}
-
-async function follow(page: Page, company: string) {
-  await page.goto("/jobs/boards");
-  await page.getByRole("button", { name: `Follow ${company}` }).click();
-  await expect(page.getByText(`Added ${company}.`)).toBeVisible();
 }
 
 test.beforeEach(async ({ request }) => {

@@ -59,6 +59,13 @@ test("controls that change something are off", async ({ page }) => {
   await page.goto(`${DEMO_URL}/resumes`);
   await expect(page.getByRole("button", { name: "Upload" })).toBeDisabled();
   await expect(page.getByRole("button", { name: /^Delete/ })).toBeDisabled();
+  await page.goto(`${DEMO_URL}/jobs/boards`);
+  await expect(page.getByRole("button", { name: "Follow all starter companies" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Follow Stripe" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Sync all boards" })).toBeDisabled();
+  // Nothing suggests that the made-up companies are waiting for postings.
+  await expect(page.getByText("Not synced yet")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Get postings now/ })).toHaveCount(0);
   await page.goto(`${DEMO_URL}/applications/new`);
   await expect(page.getByRole("button", { name: "Add application" })).toBeDisabled();
 

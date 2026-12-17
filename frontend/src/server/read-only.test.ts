@@ -47,7 +47,7 @@ const ACTIONS = Object.entries({
 
 test("every action refuses the public demo account", async () => {
   vi.stubEnv("PUBLIC_DEMO", "1");
-  expect(ACTIONS.length).toBeGreaterThanOrEqual(16);
+  expect(ACTIONS.length).toBeGreaterThanOrEqual(19);
   for (const [name, action] of ACTIONS) {
     // Form actions take the state first.
     const form = new FormData();

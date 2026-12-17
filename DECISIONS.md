@@ -641,3 +641,29 @@ An audit looked at the app as a recruiter with 45 seconds, and as someone using 
 - **Visitors want to try changes in the demo:** give each a private copy that expires.
 - **Many reports pile up for unsaved postings:** link reports to postings.
 - **The demo looks stale too often:** seed it on a schedule.
+
+---
+
+## ADR-019: Following is instant, and syncing is separate
+
+**Date:** 2026-12-16 · **Status:** Accepted · **Changes:** saving a board only once it has been fetched (ADR-010), for popular companies
+
+### Context
+While using the live app on free plans, following the 15 popular companies took about 7–10 seconds each, one at a time. Every follow waited for a board sync, and sometimes for Render to wake. New users met this before seeing a single job. The schedule (ADR-011) already syncs every followed board, including one that has never been synced.
+
+### Decisions
+1. **Following a popular company, or any board already stored, only writes to the database.** The 6-hour schedule or a manual sync gets the postings. FastAPI isn't involved, so it may be asleep.
+2. **One button follows every popular company.** It follows as many as the limits allow (ADR-010), in the order of the list, and says so if some didn't fit. The list comes from the server, not the browser.
+3. **Any other new board is still fetched before it's followed**, because that's how we know it exists.
+4. **A board that has never been synced says so**, on its row and in the feed, with a button that gets only the missing postings. "0 open" would look like a company that isn't hiring.
+5. **The first sync doesn't start by itself.** A page runs its server actions one at a time (ADR-017), so it would hold up the next click.
+
+### Tradeoffs we accept
+- The first follower of a board sees no postings until the next scheduled run, which GitHub may start late, or a manual sync.
+- A popular company that has changed provider is noticed at its first sync, not when it's followed.
+- Following a stored board no longer refreshes it, so its postings can be some hours old.
+- In return, onboarding is instant and wakes Render less.
+
+### Revisit when
+- **New users often see boards that aren't synced:** sync the popular ones even when nobody follows them.
+- **The popular list outgrows the 20 boards a user may follow:** let users choose a group.

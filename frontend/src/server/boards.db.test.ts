@@ -4,6 +4,7 @@ import { beforeEach, expect, test } from "vitest";
 
 import { getDb, schema } from "@/db";
 import type { BoardRef } from "@/lib/boards/input";
+import { PRESETS } from "@/lib/boards/presets";
 import { type BoardResult, MAX_TOTAL_BOARDS, MAX_TRACKED_BOARDS } from "@/lib/boards/result";
 import { parseFilters } from "@/lib/jobs/filters";
 
@@ -15,6 +16,7 @@ import {
   listTrackedBoards,
   pauseBoard,
   trackFetchedBoard,
+  trackPresets,
   trackStoredBoard,
   untrackBoard,
 } from "./boards";
@@ -301,6 +303,70 @@ test("the limits on boards hold, even for simultaneous requests", async () => {
   expect(
     await trackFetchedBoard(BOB, { source: "lever", token: "b5" }, result()),
   ).toHaveProperty("id");
+});
+
+test("popular boards are followed without fetching them, and synced later", async () => {
+  const [stripe] = PRESETS;
+  const first = await trackPresets(ALICE, [stripe]);
+  expect(first).toMatchObject({ added: [{ company: "Stripe", hasPostings: false }], problem: null });
+  expect(await trackPresets(ALICE, [stripe])).toEqual({ added: [], problem: "already_tracked" });
+  const [board] = await listTrackedBoards(ALICE);
+  expect(board).toMatchObject({ lastSyncedAt: null, openJobs: 0 });
+
+  // It can be synced at once, and the next follower then has its postings.
+  const claim = await claimSync(ALICE, board.id);
+  if (!("board" in claim)) throw new Error(claim.problem);
+  await finishSync(claim.board, result(job("1")));
+  await pauseBoard(ALICE, board.id, true);
+  expect(await trackPresets(BOB, [stripe])).toMatchObject({ added: [{ hasPostings: true }] });
+  expect(await titles(BOB)).toEqual(["Engineer 1"]);
+
+  // Following the rest leaves the one that's followed as it was.
+  const rest = await trackPresets(ALICE, PRESETS);
+  expect(rest.added).toHaveLength(PRESETS.length - 1);
+  const boards = await listTrackedBoards(ALICE);
+  expect(boards).toHaveLength(PRESETS.length);
+  expect(boards.filter(({ isPaused }) => isPaused).map(({ company }) => company)).toEqual(["Stripe"]);
+});
+
+test("following every popular board at the same moment works for each user", async () => {
+  const replies = await Promise.all(
+    [ALICE, BOB, ALICE, BOB].map((userId) => trackPresets(userId, PRESETS)),
+  );
+  expect(replies.map(({ added }) => added.length).sort((a, b) => a - b)).toEqual([0, 0, 15, 15]);
+  expect(await getDb().select().from(schema.jobBoards)).toHaveLength(PRESETS.length);
+});
+
+test("popular boards are followed as far as the limits allow", async () => {
+  const rows = await getDb()
+    .insert(schema.jobBoards)
+    .values(
+      Array.from({ length: MAX_TOTAL_BOARDS }, (_, n) => ({
+        source: "lever" as const,
+        token: `b${n}`,
+        company: `B${n}`,
+      })),
+    )
+    .returning();
+  const watch = (userId: string, count: number) =>
+    getDb()
+      .insert(schema.trackedBoards)
+      .values(rows.slice(0, count).map(({ id }) => ({ userId, boardId: id })));
+  await watch(ALICE, MAX_TRACKED_BOARDS - 3);
+
+  const partial = await trackPresets(ALICE, PRESETS);
+  expect(partial.problem).toBe("limit");
+  expect(partial.added.map(({ company }) => company)).toEqual(
+    PRESETS.slice(0, 3).map(({ company }) => company),
+  );
+  expect(await trackPresets(ALICE, PRESETS)).toEqual({ added: [], problem: "limit" });
+
+  // With the app full, only the three that are followed already take no more space.
+  await getDb().insert(schema.users).values({ id: "busy", email: "busy@example.com" });
+  await watch("busy", MAX_TOTAL_BOARDS);
+  const full = await trackPresets(BOB, PRESETS);
+  expect(full.problem).toBe("total_limit");
+  expect(full.added).toHaveLength(3);
 });
 
 test("filters and search", async () => {

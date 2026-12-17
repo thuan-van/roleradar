@@ -36,3 +36,21 @@ export async function upload(
   await page.getByLabel("Resume (PDF, up to 4 MB)").setInputFiles({ name, mimeType, buffer });
   await page.getByRole("button", { name: "Upload" }).click();
 }
+
+/** Syncs a followed board, unless that was done just now. */
+export async function sync(page: Page, company: string) {
+  const row = page
+    .getByRole("list", { name: "Followed companies" })
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("button", { name: `Sync ${company}` }) });
+  await row.getByRole("button", { name: `Sync ${company}` }).click();
+  await expect(row.getByText(/^Synced .*: \d+ open postings\.$|was synced recently/)).toBeVisible();
+}
+
+/** Follows a popular company and gets its postings, which following alone doesn't. */
+export async function follow(page: Page, company: string) {
+  await page.goto("/jobs/boards");
+  await page.getByRole("button", { name: `Follow ${company}` }).click();
+  await expect(page.getByText(`Added ${company}.`)).toBeVisible();
+  await sync(page, company);
+}

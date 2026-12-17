@@ -1,7 +1,8 @@
 /**
  * A stand-in for the Greenhouse and Lever APIs: `node e2e/fake-job-boards.mjs <port>`.
  *
- * Knows the Greenhouse boards "stripe" and "datadog" and the Lever board "palantir". POST
+ * Knows the Greenhouse boards "stripe", "datadog" and "acme-robots" (not one of the popular
+ * companies) and the Lever board "palantir". POST
  * /mode/<mode> changes how they reply: "normal", "changed" (Stripe's first posting is gone),
  * "stripe-down", "limited" or "broken".
  */
@@ -52,6 +53,10 @@ const DATADOG = [
   { ...greenhouse(202, "Software Engineer Intern, Paris", "Paris, France"), content: FRENCH },
 ].map((job) => ({ ...job, company_name: "Datadog", id: job.id + 1000 }));
 
+const ACME = [
+  { ...greenhouse(3001, "Robotics Engineer, New Grad", "Boston, MA"), company_name: "Acme Robots" },
+];
+
 let mode = "normal";
 
 createServer((req, res) => {
@@ -68,6 +73,7 @@ createServer((req, res) => {
     if (mode === "limited") return reply(429, {}, { "retry-after": "120" });
     if (mode === "broken") return reply(200, "<html>Down for maintenance</html>");
     if (req.url === "/v1/boards/datadog/jobs?content=true") return reply(200, { jobs: DATADOG });
+    if (req.url === "/v1/boards/acme-robots/jobs?content=true") return reply(200, { jobs: ACME });
     if (req.url === "/v1/boards/stripe/jobs?content=true") {
       if (mode === "stripe-down") return reply(500, {});
       return reply(200, { jobs: mode === "changed" ? STRIPE.slice(1) : STRIPE });

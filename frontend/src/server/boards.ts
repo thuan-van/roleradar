@@ -57,6 +57,13 @@ export type TrackedBoard = Pick<
   "id" | "source" | "token" | "company" | "lastSyncedAt" | "lastError"
 > & { isPaused: boolean; openJobs: number };
 
+/**
+ * Followed, but its postings have never been fetched. Not if it's paused, when nothing will fetch
+ * them, or if its sync failed, which is shown instead.
+ */
+export const isAwaitingSync = ({ isPaused, lastSyncedAt, lastError }: TrackedBoard): boolean =>
+  !isPaused && !lastSyncedAt && !lastError;
+
 export async function listTrackedBoards(userId: string): Promise<TrackedBoard[]> {
   return getDb()
     .select({
@@ -137,6 +144,59 @@ export async function trackStoredBoard(
   });
 }
 
+/**
+ * Follows popular boards without fetching them. One that nobody follows yet has no postings until
+ * its first sync. Follows as many as the limits allow, and says which limit it met.
+ *
+ * Pass them in the order of PRESETS: it locks several boards, so the order must always be the same.
+ */
+export async function trackPresets(
+  userId: string,
+  refs: readonly BoardRef[],
+): Promise<{ added: (Added & { hasPostings: boolean })[]; problem: AddProblem | null }> {
+  return withUserLock(userId, async (tx) => {
+    const added: (Added & { hasPostings: boolean })[] = [];
+    let problem: AddProblem | null = null;
+    for (const { source, token } of refs) {
+      const ref = { source, token };
+      const refused = await addProblem(tx, userId, ref);
+      if (refused) {
+        // Being at a limit explains more than already following one of them.
+        if (refused !== "already_tracked") problem = refused;
+        else problem ??= refused;
+        if (refused === "limit") break;
+        continue;
+      }
+      const board = await lockOrCreateBoard(tx, ref, null);
+      await tx.insert(trackedBoards).values({ userId, boardId: board.id });
+      added.push({
+        id: board.id,
+        company: board.company,
+        hasPostings: board.lastSyncedAt !== null,
+      });
+    }
+    return { added, problem };
+  });
+}
+
+/** The board's row, locked, so untrackBoard() can't delete its postings meanwhile. */
+async function lockOrCreateBoard(
+  tx: Transaction,
+  ref: BoardRef,
+  reportedName: string | null,
+): Promise<JobBoard> {
+  // Updating on conflict, even to the same value, locks the row and returns it.
+  const [board] = await tx
+    .insert(jobBoards)
+    .values({ ...ref, company: companyName(ref, reportedName) })
+    .onConflictDoUpdate({
+      target: [jobBoards.source, jobBoards.token],
+      set: { token: sql`excluded.token` },
+    })
+    .returning();
+  return board;
+}
+
 /** Follows a board that was just fetched, saving it and its postings: all of it or nothing. */
 export async function trackFetchedBoard(
   userId: string,
@@ -147,15 +207,7 @@ export async function trackFetchedBoard(
     const problem = await addProblem(tx, userId, ref);
     if (problem) return { problem };
 
-    // Updating on conflict, even to the same value, locks the row and returns it.
-    const [board] = await tx
-      .insert(jobBoards)
-      .values({ ...ref, company: companyName(ref, result.company) })
-      .onConflictDoUpdate({
-        target: [jobBoards.source, jobBoards.token],
-        set: { token: sql`excluded.token` },
-      })
-      .returning();
+    const board = await lockOrCreateBoard(tx, ref, result.company);
     await tx.insert(trackedBoards).values({ userId, boardId: board.id });
     await savePostings(tx, board, result);
     return { id: board.id, company: board.company };

@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 
 import { E2E_DATABASE_URL } from "./env";
-import { printPdf, signUp, upload } from "./helpers";
+import { follow, printPdf, signUp, sync, upload } from "./helpers";
 import { test } from "./test";
 
 const BOARDS = "http://localhost:8400";
@@ -19,12 +19,6 @@ async function endWait() {
   const sql = postgres(E2E_DATABASE_URL, { max: 1 });
   await sql`UPDATE job_boards SET next_sync_at = now()`;
   await sql.end();
-}
-
-async function follow(page: Page, company: string) {
-  await page.goto("/jobs/boards");
-  await page.getByRole("button", { name: `Follow ${company}` }).click();
-  await expect(page.getByText(`Added ${company}.`)).toBeVisible();
 }
 
 test.beforeEach(async ({ page }) => {
@@ -49,6 +43,8 @@ test("follow companies, filter postings, save one and score it", async ({ page, 
   await page.getByRole("button", { name: "Follow", exact: true }).click();
   await expect(page.getByText("Added Palantir.")).toBeVisible();
   await expect(followed(page)).toHaveCount(2);
+  await sync(page, "Stripe");
+  await sync(page, "Palantir");
 
   // Only early-career engineering roles at first. The designer is neither.
   await page.goto("/jobs");
@@ -155,25 +151,25 @@ test("dismiss a posting, undo it, and record an application", async ({ page, bro
 test("syncing closes removed postings, and failures change nothing", async ({ page }) => {
   await signUp(page, "sync@example.com");
   await follow(page, "Stripe");
-  const sync = page.getByRole("button", { name: "Sync Stripe" });
-  await sync.click();
+  const syncStripe = page.getByRole("button", { name: "Sync Stripe" });
+  await syncStripe.click();
   await expect(page.getByText("This board was synced recently.")).toBeVisible();
 
   await setMode(page, "broken");
   await endWait();
-  await sync.click();
+  await syncStripe.click();
   await expect(page.getByText("Last sync failed.")).toContainText("couldn't read");
   await expect(followed(page)).toContainText("2 open");
 
   await setMode(page, "limited");
   await endWait();
-  await sync.click();
+  await syncStripe.click();
   await expect(page.getByText("Last sync failed.")).toContainText("limiting requests");
   await expect(followed(page)).toContainText("2 open");
 
   await setMode(page, "changed");
   await endWait();
-  await sync.click();
+  await syncStripe.click();
   await expect(page.getByText("Synced Stripe: 1 open postings.")).toBeVisible();
   await expect(page.getByText("Last sync failed.")).toHaveCount(0);
   await page.goto("/jobs?status=closed");
@@ -184,10 +180,53 @@ test("syncing closes removed postings, and failures change nothing", async ({ pa
   await page.goto("/jobs/boards");
   await page.getByRole("button", { name: "Pause Stripe" }).click();
   await expect(followed(page)).toContainText("Paused");
-  await expect(sync).toBeDisabled();
+  await expect(syncStripe).toBeDisabled();
   page.on("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Remove Stripe" }).click();
   await expect(page.getByText("None yet")).toBeVisible();
+});
+
+test("follow every popular company at once, then get their postings", async ({ page }) => {
+  const sql = postgres(E2E_DATABASE_URL, { max: 1 });
+  try {
+    await signUp(page, "follow-all@example.com");
+    await page.goto("/jobs/boards");
+    // Following contacts no job board, so it works while they're all down.
+    await setMode(page, "broken");
+    const followAll = page.getByRole("button", { name: "Follow all starter companies" });
+    await followAll.click();
+    await expect(page.getByText("Added 15 companies.")).toBeVisible();
+    await expect(followed(page)).toHaveCount(15);
+    await expect(followAll).toHaveCount(0);
+    await expect(followed(page).filter({ hasText: "Airbnb" })).toContainText("Not synced yet");
+    await page.goto("/jobs");
+    await expect(page.getByText("been synced yet")).toBeVisible();
+    await page.getByRole("link", { name: "get them now" }).click();
+
+    // The fake server knows 3 of the 15.
+    await setMode(page, "normal");
+    await page.getByRole("button", { name: /^Get postings now/ }).click();
+    await expect(page.getByText(/12 failed$/)).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Get postings now/ })).toHaveCount(0);
+    await expect(followed(page).filter({ hasText: "Airbnb" })).toContainText("Board not found");
+    // How many depends on whether an earlier test stored it: then it isn't fetched again.
+    await expect(followed(page).filter({ hasText: "Stripe" })).toContainText(/[12] open/);
+    await page.goto(EVERYTHING);
+    await expect(postings(page).first()).toBeVisible();
+    await expect(page.getByText("been synced yet")).toHaveCount(0);
+  } finally {
+    await sql`DELETE FROM users WHERE email = 'follow-all@example.com'`;
+    await sql.end();
+  }
+});
+
+test("a company that isn't on the list is fetched before it's followed", async ({ page }) => {
+  await signUp(page, "typed@example.com");
+  await page.goto("/jobs/boards");
+  await page.getByLabel("Greenhouse or Lever board URL or slug").fill("acme-robots");
+  await page.getByRole("button", { name: "Follow", exact: true }).click();
+  await expect(page.getByText("Added Acme Robots.")).toBeVisible();
+  await expect(followed(page)).toContainText("1 open");
 });
 
 test("bad boards are refused with a reason", async ({ page }) => {

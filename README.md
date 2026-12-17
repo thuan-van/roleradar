@@ -279,8 +279,9 @@ The checks are in [`backend/app/suggestions/grounding.py`](backend/app/suggestio
 
 ### Job boards
 
-Follow companies at `/jobs/boards`: pick one of 15 popular ones, or paste a Greenhouse or Lever board URL such as `https://boards.greenhouse.io/stripe` or `https://jobs.lever.co/palantir`, or just its slug (`stripe`). A company's own careers page and Workday, Ashby or LinkedIn links don't work. Postings appear at `/jobs`, where you can search, filter, apply on the company's site, save one to your applications, see why it got its score, or hide it with **Not interested**. After you open a company's site, the posting asks whether you applied, and records it if you say so. No API key is needed.
+Follow companies at `/jobs/boards`: pick from 15 popular ones, follow them all with one click, or paste a Greenhouse or Lever board URL such as `https://boards.greenhouse.io/stripe` or `https://jobs.lever.co/palantir`, or just its slug (`stripe`). A company's own careers page and Workday, Ashby or LinkedIn links don't work. Postings appear at `/jobs`, where you can search, filter, apply on the company's site, save one to your applications, see why it got its score, or hide it with **Not interested**. After you open a company's site, the posting asks whether you applied, and records it if you say so. No API key is needed.
 
+- **Following a popular company is instant** and fetches nothing. If someone already follows it, its postings are there at once. Otherwise it's marked "Not synced yet" until the next scheduled sync, or until you click **Get postings now**. A company that isn't on the list is fetched first, to check that it exists, unless it's already stored.
 - **Syncing** happens on a schedule if you set it up (below), or when you click **Sync** on a board or **Sync all boards**, which goes through them one by one and skips paused ones. A board can be synced every 15 minutes, whoever asks. Postings that have left the board are marked closed, not deleted. A failed sync changes no postings.
 - **Postings are shared, what you do with them is private.** Each board is stored once, and you see only the boards you follow. When a board's last follower removes it, its postings are deleted, except any saved to an application.
 - **Only two hosts are ever contacted:** `boards-api.greenhouse.io` and `api.lever.co`. A pasted link is used only to read the company's name from it.
@@ -288,13 +289,13 @@ Follow companies at `/jobs/boards`: pick one of 15 popular ones, or paste a Gree
 
 - **Location and language** are worked out when a board is synced. A posting counts as in the US if any of its places is. If the location only says "Hybrid" or "N/A", Greenhouse's offices or Lever's country are used. The place names are in [`region.py`](backend/app/boards/region.py), and the language rules in [`language.py`](backend/app/boards/language.py).
 
-The popular companies are listed in [`presets.ts`](frontend/src/lib/boards/presets.ts). If one changes provider, adding it says the board wasn't found.
+The popular companies are listed in [`presets.ts`](frontend/src/lib/boards/presets.ts). If one changes provider, its first sync says the board wasn't found.
 
 ### Scheduled syncing and the ranked feed
 
 Open postings are scored against your active resume by the same rules as a match report, never by an LLM. `/jobs` lists the highest match first. It opens on engineering roles for interns, new grads and entry level, with one-click toggles for **Mid-level**, **Senior / Staff+**, **Non-engineering** and **Remote**. **US only** is on at first, and hides postings that are abroad or not in English. The page says how many postings are hidden, with links to show them. A posting whose level, place or language isn't known is always shown. For postings stored before these rules existed, that lasts until their board's next sync.
 
-Early-career engineering postings are scored by themselves after you sync or follow a board, or upload or switch your resume. **Score new and outdated postings** scores everything that's left: outdated scores first, then early-career engineering postings, then the rest. Progress shows under the header, with a Stop button. Scoring goes on while you move between pages, but closing the tab ends it, and the next scheduled run does the rest.
+Early-career engineering postings are scored by themselves after you sync a board, follow one that has postings, or upload or switch your resume. **Score new and outdated postings** scores everything that's left: outdated scores first, then early-career engineering postings, then the rest. Progress shows under the header, with a Stop button. Scoring goes on while you move between pages, but closing the tab ends it, and the next scheduled run does the rest.
 
 A score marked "outdated, rescore" comes from older rules, or from before the posting's text changed. Postings that name only one or two skills are marked "limited info" and listed after the others, and postings that name none get no score.
 

@@ -2,7 +2,7 @@ import { type Browser, expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 
 import { E2E_DATABASE_URL } from "./env";
-import { printPdf, signUp, upload } from "./helpers";
+import { follow, printPdf, signUp, upload } from "./helpers";
 import { test } from "./test";
 
 const BOARDS = "http://localhost:8400";
@@ -20,12 +20,6 @@ async function query(text: string) {
 }
 /** Ends every board's 15-minute wait. */
 const endWait = () => query("UPDATE job_boards SET next_sync_at = now()");
-
-async function follow(page: Page, company: string) {
-  await page.goto("/jobs/boards");
-  await page.getByRole("button", { name: `Follow ${company}` }).click();
-  await expect(page.getByText(`Added ${company}.`)).toBeVisible();
-}
 
 async function uploadResume(page: Page, browser: Browser) {
   await page.goto("/resumes");

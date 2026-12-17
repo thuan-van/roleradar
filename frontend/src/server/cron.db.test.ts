@@ -14,6 +14,7 @@ import {
   finishSync,
   pauseBoard,
   trackFetchedBoard,
+  trackPresets,
   trackStoredBoard,
   untrackBoard,
 } from "./boards";
@@ -182,6 +183,13 @@ test("paused, unfollowed and recently synced boards are left alone", async () =>
   await trackStoredBoard(BOB, { source: "greenhouse", token: "paused" });
   expect(await run()).toMatchObject({ boards: { synced: 1 } });
   expect(fake.fetched).toEqual(["paused"]);
+});
+
+test("a popular board that was only followed is synced by the next run", async () => {
+  await trackPresets(ALICE, [{ source: "greenhouse", token: "stripe" }]);
+  fake.boards.stripe = result(job("1"));
+  expect(await run()).toMatchObject({ more: false, boards: { synced: 1, failed: 0 } });
+  expect(await postings()).toEqual(["1"]);
 });
 
 test("boards that fail don't stop the others, and aren't tried again at once", async () => {

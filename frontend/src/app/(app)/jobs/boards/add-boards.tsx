@@ -3,7 +3,11 @@
 import { type FormEvent, useState, useTransition } from "react";
 
 import { type BoardRef, SOURCE_LABELS } from "@/lib/boards/input";
-import { addBoardAction, type BoardActionResult } from "@/server/board-actions";
+import {
+  addBoardAction,
+  type BoardActionResult,
+  followPresetsAction,
+} from "@/server/board-actions";
 
 import { useScoring } from "../../scoring";
 import { WakingNote } from "../../waking-note";
@@ -15,22 +19,26 @@ const INPUT =
   "mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-neutral-900 outline-none focus:border-accent";
 const LABEL = "block text-sm font-medium text-neutral-700";
 
-/** One at a time: every button waits for the board being added, as the server would insist. */
+/** One at a time: every button waits for the board being added. */
 export function AddBoards({ presets }: { presets: Preset[] }) {
   const { start } = useScoring();
   const readOnly = useReadOnly();
   const [pending, startTransition] = useTransition();
+  /** A typed board may have to be fetched, which is slow. Popular ones never are. */
+  const [isTyped, setIsTyped] = useState(false);
   const [result, setResult] = useState<BoardActionResult>({});
 
-  function add(board: string, source?: string, onAdded?: () => void) {
+  function run(action: () => Promise<BoardActionResult>, onAdded?: () => void) {
     setResult({});
+    setIsTyped(onAdded !== undefined);
     startTransition(async () => {
       try {
-        const added = await addBoardAction({ board, source });
+        const added = await action();
         setResult(added);
         if (added.error) return;
         onAdded?.();
-        start("early");
+        // Otherwise there's nothing to score, and no reason to wake FastAPI.
+        if (added.hasPostings) start("early");
       } catch {
         // The request itself failed, for example because the browser is offline.
         setResult({ error: "The request didn't go through. Please try again." });
@@ -43,18 +51,32 @@ export function AddBoards({ presets }: { presets: Preset[] }) {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
-    add(String(data.get("board") ?? ""), String(data.get("source") ?? ""), () => form.reset());
+    const board = String(data.get("board") ?? "");
+    const source = String(data.get("source") ?? "");
+    run(() => addBoardAction({ board, source }), () => form.reset());
   }
 
   return (
     <>
-      <h2 className="font-semibold text-neutral-900">Popular companies</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-semibold text-neutral-900">Popular companies</h2>
+        {presets.some(({ isFollowed }) => !isFollowed) && (
+          <button
+            type="button"
+            onClick={() => run(followPresetsAction)}
+            disabled={pending || readOnly}
+            className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-dark disabled:opacity-60"
+          >
+            Follow all starter companies
+          </button>
+        )}
+      </div>
       <ul aria-label="Popular companies" className="mt-3 flex flex-wrap gap-2">
         {presets.map(({ company, source, token, isFollowed }) => (
           <li key={`${source}/${token}`}>
             <button
               type="button"
-              onClick={() => add(token, source)}
+              onClick={() => run(() => addBoardAction({ board: token, source }))}
               disabled={pending || isFollowed || readOnly}
               aria-label={isFollowed ? `${company}, following` : `Follow ${company}`}
               className="rounded-full border border-neutral-300 bg-white px-3 py-1 text-sm text-neutral-900 hover:bg-neutral-100 disabled:opacity-50"
@@ -112,9 +134,9 @@ export function AddBoards({ presets }: { presets: Preset[] }) {
         </button>
       </form>
 
-      {pending && <WakingNote />}
+      {pending && isTyped && <WakingNote />}
       <div aria-live="polite" className="text-sm">
-        {pending && (
+        {pending && isTyped && (
           <p className="mt-4 text-neutral-600">Fetching postings… this can take a few seconds.</p>
         )}
         {!pending && result.message && <p className="mt-4 text-emerald-700">{result.message}</p>}

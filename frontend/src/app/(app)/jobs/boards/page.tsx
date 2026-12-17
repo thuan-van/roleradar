@@ -4,7 +4,7 @@ import Link from "next/link";
 import { SOURCE_LABELS } from "@/lib/boards/input";
 import { PRESETS } from "@/lib/boards/presets";
 import { boardErrorMessage, MAX_TRACKED_BOARDS } from "@/lib/boards/result";
-import { listTrackedBoards } from "@/server/boards";
+import { isAwaitingSync, listTrackedBoards } from "@/server/boards";
 import { requireUser } from "@/server/current-user";
 
 import { LocalTime } from "../../local-time";
@@ -54,7 +54,11 @@ export default async function BoardsPage() {
           <SyncAll
             boards={boards
               .filter(({ isPaused }) => !isPaused)
-              .map(({ id, company }) => ({ id, company }))}
+              .map((board) => ({
+                id: board.id,
+                company: board.company,
+                isAwaitingSync: isAwaitingSync(board),
+              }))}
           />
         )}
         {boards.length === 0 ? (
@@ -77,7 +81,7 @@ export default async function BoardsPage() {
                       </span>
                     )}
                     <p className="text-sm break-words text-neutral-600">
-                      {board.openJobs} open · {SOURCE_LABELS[board.source]}/{board.token}
+                      {board.lastSyncedAt ? `${board.openJobs} open` : "Not synced yet"} · {SOURCE_LABELS[board.source]}/{board.token}
                     </p>
                     {board.lastSyncedAt && (
                       <p className="mt-1 text-xs text-neutral-500">

@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { SOURCE_LABELS } from "@/lib/boards/input";
 import { type JobFilters, jobsUrl, parseFilters, showEverything } from "@/lib/jobs/filters";
-import { listTrackedBoards } from "@/server/boards";
+import { isAwaitingSync, listTrackedBoards } from "@/server/boards";
 import { requireUser } from "@/server/current-user";
 import { type JobSummary, listJobs } from "@/server/jobs";
 import { countResumes } from "@/server/resumes";
@@ -104,6 +104,7 @@ export default async function JobsPage({
     countResumes(user.id),
   ]);
   const filters = { ...requested, page };
+  const waiting = boards.filter(isAwaitingSync).length;
 
   return (
     <main className="mx-auto max-w-4xl px-6 py-10">
@@ -132,6 +133,16 @@ export default async function JobsPage({
         </p>
       ) : (
         <>
+          {waiting > 0 && (
+            <p className="mt-6 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              {waiting === 1 ? "1 company hasn't" : `${waiting} companies haven't`} been synced yet.
+              Postings arrive with the next scheduled sync, or you can{" "}
+              <Link href="/jobs/boards" className="font-medium underline">
+                get them now
+              </Link>
+              .
+            </p>
+          )}
           {resumeCount === 0 && (
             <p className="mt-6 text-sm text-neutral-600">
               <Link href="/resumes" className="font-medium text-neutral-900 underline">
@@ -314,7 +325,9 @@ export default async function JobsPage({
           </section>
 
           {jobs.length === 0 ? (
-            <p className={EMPTY}>No postings match.</p>
+            <p className={EMPTY}>
+              {waiting === boards.length ? "No postings yet." : "No postings match."}
+            </p>
           ) : (
             <RememberPlace url={jobsUrl(filters)}>
               <ul
