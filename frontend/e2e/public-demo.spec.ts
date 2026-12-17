@@ -66,6 +66,8 @@ test("controls that change something are off", async ({ page }) => {
   // Nothing suggests that the made-up companies are waiting for postings.
   await expect(page.getByText("Not synced yet")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Get postings now/ })).toHaveCount(0);
+  await page.goto(`${DEMO_URL}/applications`);
+  await expect(page.getByRole("button", { name: /^Remove / }).first()).toBeDisabled();
   await page.goto(`${DEMO_URL}/applications/new`);
   await expect(page.getByRole("button", { name: "Add application" })).toBeDisabled();
 

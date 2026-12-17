@@ -10,6 +10,7 @@ import { wakeBackend } from "@/server/backend-client";
 import { requireUser } from "@/server/current-user";
 
 import { StatusSelect } from "../status-select";
+import { DeleteButton } from "./delete-button";
 
 export const metadata: Metadata = { title: "Applications · RoleRadar" };
 
@@ -58,6 +59,17 @@ function Card({ application }: { application: ApplicationCard }) {
       <div className="mt-3">
         <StatusSelect id={id} status={status} label={`Status of ${roleTitle} at ${company}`} />
       </div>
+      {/* Only here: later stages have a history worth opening the application to delete. */}
+      {status === "saved" && (
+        <div className="mt-2">
+          <DeleteButton
+            id={id}
+            text="Remove"
+            label={`Remove ${roleTitle} at ${company}`}
+            question={`Remove ${roleTitle} at ${company}? Any notes on it are deleted too.`}
+          />
+        </div>
+      )}
     </li>
   );
 }

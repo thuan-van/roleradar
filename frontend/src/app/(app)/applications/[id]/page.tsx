@@ -13,7 +13,7 @@ import { LocalTime } from "../../local-time";
 import { ReportList } from "../../match/report-list";
 import { StatusSelect } from "../../status-select";
 import { ApplicationForm } from "../application-form";
-import { DeleteButton } from "./delete-button";
+import { DeleteButton } from "../delete-button";
 
 export const metadata: Metadata = { title: "Application · RoleRadar" };
 
@@ -101,7 +101,11 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
       </section>
 
       <div className="mt-6">
-        <DeleteButton id={application.id} />
+        <DeleteButton
+          id={application.id}
+          text="Delete application"
+          question="Delete this application and its history? This can't be undone."
+        />
       </div>
     </main>
   );

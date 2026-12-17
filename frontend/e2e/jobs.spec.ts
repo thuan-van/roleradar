@@ -110,6 +110,31 @@ test("follow companies, filter postings, save one and score it", async ({ page, 
   await expect(page.getByRole("link", { name: "Software Engineer, New Grad" })).toHaveCount(1);
 });
 
+test("a job saved by mistake can be removed, and saved again", async ({ page }) => {
+  await signUp(page, "unsave@example.com");
+  await follow(page, "Stripe");
+  await page.goto("/jobs");
+  const save = page.getByRole("button", { name: "Save: Software Engineer, New Grad" });
+  await save.click();
+  await expect(page.getByRole("link", { name: /^View application/ })).toBeVisible();
+  await page.getByRole("link", { name: "Applications", exact: true }).click();
+
+  const remove = page.getByRole("button", { name: "Remove Software Engineer, New Grad at Stripe" });
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await remove.click();
+  await expect(remove).toBeEnabled();
+  // Once it's past Saved, it's deleted from its own page instead.
+  const status = page.getByLabel("Status of Software Engineer, New Grad at Stripe");
+  await status.selectOption("applied");
+  await expect(remove).toHaveCount(0);
+  await status.selectOption("saved");
+  page.once("dialog", (dialog) => dialog.accept());
+  await remove.click();
+  await expect(page.getByText("No applications yet")).toBeVisible();
+  await page.getByRole("link", { name: "Jobs", exact: true }).click();
+  await expect(save).toBeEnabled();
+});
+
 test("dismiss a posting, undo it, and record an application", async ({ page, browser }) => {
   await signUp(page, "triage@example.com");
   await follow(page, "Stripe");

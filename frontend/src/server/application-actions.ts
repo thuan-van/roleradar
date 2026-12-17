@@ -149,5 +149,7 @@ export async function deleteApplicationAction(id: string): Promise<ActionResult>
     return { error: UNEXPECTED };
   }
   revalidatePath("/applications");
+  // Its posting can be saved again.
+  revalidatePath("/jobs", "layout");
   redirect("/applications");
 }
